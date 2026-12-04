@@ -21,8 +21,8 @@
 .verdict .repair { margin-top: 4px; }
 .fingerkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .fingerkey span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; background: var(--c); vertical-align: -1px; border: 1px solid var(--line); }
-#steps .on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-#steps { flex-wrap: wrap; }
+#steps .on, #styles .on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+#steps, #styles { flex-wrap: wrap; }
 .soon { font-size: 12px; color: var(--muted); margin-top: 6px; }
 </style>
 <script src="coi-serviceworker.js"></script>
@@ -91,7 +91,12 @@
       <div class="row" id="steps" role="group" aria-label="Hairline"><button id="step-full" class="on" aria-pressed="true" title="A full head of hair">Full</button><button id="step-high" aria-pressed="false" title="A higher forehead">High</button><button id="step-receded" aria-pressed="false" title="Receded at the temples">Receded</button><button id="step-horseshoe" aria-pressed="false" title="Bald on top, hair round the sides and back">Horseshoe</button></div>
       <div id="stepInfo" class="sub" style="margin-top:6px"></div>
       <label class="switch" style="margin-top:8px"><input id="showScalp" type="checkbox" checked> Light up the scalp</label>
-      <div class="soon">The hair itself comes in stage 2.</div>
+    </section>
+    <section class="card" id="hairCard" hidden>
+      <h2>Hair</h2>
+      <div class="row" id="styles" role="group" aria-label="Style"></div>
+      <div id="hairInfo" class="sub" style="margin-top:6px">Pick a style to grow it on this head.</div>
+      <div class="soon">Built-in styles for now; beards on any style, other heads' fitting and your own styles come in later stages.</div>
     </section>
     <details class="card" id="pinNotes" open></details>
     <details class="card" id="displayOpts">
@@ -108,6 +113,17 @@
 <script src="head_core.js"></script>
 <script src="skeleton_names.js"></script>
 <script src="pin_notes.js"></script>
+<script src="hair/ziggurat.js"></script>
+<script src="hair/rng.js"></script>
+<script src="hair/np.js"></script>
+<script src="hair/head.js"></script>
+<script src="hair/beard.js"></script>
+<script src="hair/paths.js"></script>
+<script src="hair/cards.js"></script>
+<script src="hair/glb_out.js"></script>
+<script src="hair/body_data.js"></script>
+<script src="hair/styles.js"></script>
+<script src="hair/maker.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,0 +1,201 @@
+{
+ "long_front_braid": {
+  "head": "H02",
+  "print": "167741a3ef2ac498",
+  "clean": "6249f78b319465be",
+  "parts_clean": {
+   "body": "8e00dd5bef30f8f6",
+   "hair_solid_crown": "fa8f656658d85dbf",
+   "hair_cards_crown": "416eee682fb2b1ee",
+   "hair_solid_front": "54243ada24cb96da",
+   "hair_cards_front": "420d08cbd218f51e",
+   "hair_solid_left": "f7f07d4ce3572974",
+   "hair_cards_left": "a2c9c7380f145df6",
+   "hair_solid_right": "e465f7f2a631d6c7",
+   "hair_cards_right": "dee736374b381d34",
+   "hair_solid_back": "078a0e29ba187f0b",
+   "hair_cards_back": "0279010e2b11b378"
+  },
+  "log": [],
+  "fit": {},
+  "counts": {
+   "cap": 105,
+   "braid_tube": 6,
+   "locks": 51,
+   "cross": 14,
+   "front_tube": 9,
+   "core": 35,
+   "ring": 84
+  }
+ },
+ "buns_braids": {
+  "head": "H04",
+  "print": "ff6243b9dda70b40",
+  "clean": "96bf0af81d34257d",
+  "parts_clean": {
+   "body": "373e9524485fba92",
+   "hair_solid_crown": "fbabeb8ce778ee16",
+   "hair_cards_crown": "96b1515e132577da",
+   "hair_solid_front": "bf2cd71c39a1f147"
+  },
+  "log": [
+   "12722 head triangles: tube_n 26",
+   "12530 head triangles: tube_n 24",
+   "12338 head triangles: tube_n 22",
+   "12146 head triangles: tube_n 20"
+  ],
+  "fit": {
+   "tube_n": 20
+  },
+  "counts": {
+   "cap": 201,
+   "bun_core": 2,
+   "bun_seen": 92,
+   "bun": 46,
+   "braid_tube": 12,
+   "braid_tip": 2,
+   "ring": 86
+  }
+ },
+ "top_knot_tail": {
+  "head": "H01",
+  "print": "d71b70b5a0f847e5",
+  "clean": "64125898f60f725c",
+  "parts_clean": {
+   "body": "21e14fa08282f31b",
+   "hair_solid_crown": "722be5d70ff4465c",
+   "hair_cards_crown": "b7ce7b6495a0b71f",
+   "hair_solid_front": "7025222782c5e362",
+   "hair_solid_back": "74a5d766588fab19",
+   "hair_cards_back": "699cd68ce72c8e3a"
+  },
+  "log": [
+   "top cover 86%: low band"
+  ],
+  "fit": {
+   "cap_low_band": [
+    0,
+    14,
+    70,
+    0.01
+   ]
+  },
+  "counts": {
+   "cap": 238,
+   "bun_core": 1,
+   "bun_cross": 8,
+   "bun_seen": 46,
+   "bun": 46,
+   "tail_core": 1,
+   "tail_clump": 3,
+   "tail_seen": 34,
+   "tail": 34,
+   "braid_tube": 1,
+   "ring": 88
+  }
+ },
+ "thinning_locks": {
+  "head": "H03",
+  "print": "b1540bac8ba9ff90",
+  "clean": "acfc9aae52f4972b",
+  "parts_clean": {
+   "body": "2b2ce8e87238a141",
+   "hair_solid_crown": "3ec2a13012067d72",
+   "hair_cards_crown": "37c9af9c48fff8cb",
+   "hair_solid_front": "4dd234fbfd92962c",
+   "hair_cards_front": "195064e48423dcca",
+   "hair_solid_left": "ee939d09fb9fc075",
+   "hair_cards_left": "e0b31fc268cdbd68",
+   "hair_solid_right": "d45fde12f68587a5",
+   "hair_cards_right": "925b74e0583aaa36",
+   "hair_solid_back": "008db0a08b2d748f",
+   "hair_cards_back": "c05d22e2afcf34e8",
+   "hair_solid_beard": "a9d51f45fb9eccd7",
+   "hair_cards_beard": "ab8792123840cc0e"
+  },
+  "log": [],
+  "fit": {},
+  "counts": {
+   "cap": 195,
+   "locks": 51,
+   "cross": 13,
+   "front_tube": 6,
+   "core": 37,
+   "beard_shell": 1,
+   "mous_top": 34,
+   "beard_top": 65,
+   "lip_top": 9,
+   "beard_core": 1,
+   "beard": 56,
+   "ring": 76
+  }
+ },
+ "thinning_locks@H04": {
+  "style": "thinning_locks",
+  "head": "H04",
+  "why": "the back filled out by fanning the hair below the jaw",
+  "print": "8b6e06cb83a321d8",
+  "clean": "2e109bacb8eb6410",
+  "parts_clean": {
+   "body": "373e9524485fba92",
+   "hair_solid_crown": "98bcbdc0ed7bb724",
+   "hair_cards_crown": "3836d0b20b919cb4",
+   "hair_solid_front": "0877a884756a80bf",
+   "hair_cards_front": "fd3372d8cf39a40a",
+   "hair_solid_left": "824d915d7f92319b",
+   "hair_cards_left": "c605c79de6b85b3e",
+   "hair_solid_right": "32b6df3f95bbcc96",
+   "hair_cards_right": "dbb5c1de90872a9e",
+   "hair_solid_back": "65019b974a086e5e",
+   "hair_cards_back": "a2558f8014d43853",
+   "hair_solid_beard": "6b231f1d409b3c4d",
+   "hair_cards_beard": "f686d9451953e42d"
+  },
+  "log": [
+   "16184 head triangles: cap_seg 5",
+   "15136 head triangles: cap_seg 4",
+   "14088 head triangles: lock_spacing 1.6253, cap_density 0.6814",
+   "12812 head triangles: lock_spacing 1.7164, cap_density 0.611",
+   "back fill 94.8%: fan 0.65"
+  ],
+  "fit": {
+   "cap_seg": 4,
+   "lock_spacing": 1.7164,
+   "cap_density": 0.611,
+   "fan": 0.65
+  }
+ },
+ "thinning_locks@H12": {
+  "style": "thinning_locks",
+  "head": "H12",
+  "why": "the moustache's open middle brought down to the lip",
+  "print": "4ef5448f4e28f871",
+  "clean": "d73cc1871cfec429",
+  "parts_clean": {
+   "body": "c0e4d23cf47cdc83",
+   "hair_solid_crown": "0a624c3ce5fe5eb9",
+   "hair_cards_crown": "c1e31d4c2a6f6936",
+   "hair_solid_front": "fd7342b067ca67ce",
+   "hair_cards_front": "f51fd12669e02d78",
+   "hair_solid_left": "633977cd9e91c453",
+   "hair_cards_left": "b3dd79a47f370bb8",
+   "hair_solid_right": "6c85b8f082cbf997",
+   "hair_cards_right": "8d904b661e04e543",
+   "hair_solid_back": "3044a4082737141e",
+   "hair_cards_back": "80ff93eafcdcba86",
+   "hair_solid_beard": "ea724896daadca95",
+   "hair_cards_beard": "dca7f987d99cc2c4"
+  },
+  "log": [
+   "moustache middle 19% open: middle card to the lip",
+   "13350 head triangles: cap_seg 5",
+   "12482 head triangles: tube_n 26",
+   "12482 head triangles: cap_seg 4"
+  ],
+  "fit": {
+   "mous_reach": true,
+   "cap_seg": 4,
+   "tube_n": 26
+  }
+ }
+}

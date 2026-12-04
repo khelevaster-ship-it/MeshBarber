@@ -1,7 +1,7 @@
 // MeshBarber: grow hair and beards on a 3D character's head. Stage 1: open a dressed figure (a .glb from MeshTailor on
 // MakeHuman's body and the game skeleton), find its head, light up the scalp for each of the four hairline steps and
-// the head's named points, and refuse with the repair when hair cannot go on it. The hair itself comes in stage 2.
-// Everything stays in the browser.
+// the head's named points, and refuse with the repair when hair cannot go on it. Stage 2: the hair itself, the four
+// built-in styles made on the figure's own head by the hair maker (hair/maker.js). Everything stays in the browser.
 (function () {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -18,7 +18,7 @@
   scene.add(camera); scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.8));
   const headLight = new THREE.DirectionalLight(0xffffff, 0.6);
   headLight.position.set(0.6, 0.8, 0.4); camera.add(headLight); camera.add(headLight.target); headLight.target.position.set(0, 0, -1);
-  const root = new THREE.Group(), marks = new THREE.Group(); scene.add(root); scene.add(marks);
+  const root = new THREE.Group(), marks = new THREE.Group(), hairRoot = new THREE.Group(); scene.add(root); scene.add(marks); scene.add(hairRoot);
   const grid = new THREE.GridHelper(3, 12, 0x8a919a, 0xb8bec6); grid.material.transparent = true; grid.material.opacity = 0.5; scene.add(grid);
   function cssToken(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#dde1e6"; }
   function applyTheme() { renderer.setClearColor(new THREE.Color(cssToken("--stage")), 1); kick(); }
@@ -30,6 +30,7 @@
     figure: null,          // { name, bytes, report, object }
     unit: 1, orbit: { target: new THREE.Vector3(0, 0.9, 0), az: 0, el: 0.1, dist: 3.2 }, home: null, zoomMax: 12,
     step: "full", showScalp: true, showMarks: true, readMs: 0,
+    style: "", hair: null,  // the built-in style shown ("" for none) and what the maker made: { id, ms, headTris, meshes }
   };
   window.__meshbarber = S; // for the checks
 
@@ -82,14 +83,14 @@
       S.figure.object = gltf.scene; root.add(gltf.scene);
       gltf.scene.traverse(o => { if (o.isMesh) { o.frustumCulled = false; if (o.material) o.material.side = THREE.DoubleSide; } });
     } catch (e) { /* the card still says what is wrong with the file */ }
-    frameFigure(); showReport(); drawHead();
+    frameFigure(); showReport(); drawHead(); showStyles(); if (S.style) await makeHair(S.style);
     $("empty").hidden = true; $("app").classList.remove("nomodel");
     S.figure.done = true; hideLoading(); firstGuide(); kick(800); remember();
     return report;
   }
   function clearFigure() {
     while (root.children.length) root.remove(root.children[0]);
-    clearMarks(); S.figure = null; if (pinNotes) pinNotes.set(null);
+    clearMarks(); clearHair(); S.figure = null; if (pinNotes) pinNotes.set(null);
   }
   function clearMarks() { while (marks.children.length) { const m = marks.children[0]; marks.remove(m); if (m.geometry) m.geometry.dispose(); } }
   // the view opens on the head (a hair tool); F shows the whole figure
@@ -140,7 +141,7 @@
     clearMarks(); S.scalpTris = 0; S.markCount = 0;
     const r = S.figure && S.figure.report; if (!r || !r.ok) { kick(); return; }
     const W = r.head.world, F = r.body.T;
-    if (S.showScalp) {
+    if (S.showScalp && !S.hair) { // under hair the lit scalp would show through between the cards
       const keep = new Uint8Array(r.body.n); for (const i of r.head.steps[S.step].points) keep[i] = 1;
       const pos = [];
       for (let t = 0; t < F.length; t += 3) { const a = F[t], b = F[t + 1], c = F[t + 2]; if (!(keep[a] && keep[b] && keep[c])) continue; for (const i of [a, b, c]) pos.push(W[i * 3], W[i * 3 + 1], W[i * 3 + 2]); }
@@ -162,7 +163,72 @@
   $("showMarks").addEventListener("change", e => { S.showMarks = e.target.checked; drawHead(); });
   $("showFigure").addEventListener("change", e => { root.visible = e.target.checked; kick(); });
 
-  /* ---------- kept in this browser: the figure and the hairline step ---------- */
+  /* ---------- the hair: a built-in style made on this figure's own head ---------- */
+  const MK = window.MeshBarberMaker;
+  function showStyles() {
+    const r = S.figure && S.figure.report, card = $("hairCard"); card.hidden = !(r && r.ok); if (card.hidden) return;
+    const box = $("styles");
+    if (!box.children.length) {
+      box.innerHTML = [["", "None"]].concat(MK.STYLES.map(st => [st.id, st.name])).map(([id, nm]) => '<button data-style="' + id + '" aria-pressed="false">' + esc(nm) + "</button>").join("");
+      for (const b of box.children) b.addEventListener("click", () => pickStyle(b.dataset.style));
+    }
+    for (const b of box.children) { const on = b.dataset.style === S.style; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+  }
+  function clearHair() {
+    while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
+    S.hair = null;
+  }
+  let atlasTex = null;
+  function strandTexture() { // the strand picture (grey strands, cut out by alpha), made once from its seed
+    if (atlasTex) return atlasTex;
+    const a = window.MeshBarberCards.atlas(); atlasTex = new THREE.DataTexture(a.rgba, a.width, a.height, THREE.RGBAFormat);
+    atlasTex.encoding = THREE.sRGBEncoding; atlasTex.magFilter = THREE.LinearFilter; atlasTex.minFilter = THREE.LinearMipmapLinearFilter; atlasTex.generateMipmaps = true;
+    atlasTex.wrapS = atlasTex.wrapT = THREE.ClampToEdgeWrapping; atlasTex.flipY = false; atlasTex.needsUpdate = true; return atlasTex;
+  }
+  // the maker's parts (in the hair's frame: x front, y left, z up, metres) as meshes in the file's frame and units
+  function hairMeshes(res, head) {
+    const fr = head.frame, u = 1 / head.units, M = new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z));
+    const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(M.clone().scale(new THREE.Vector3(u, u, u))); g.name = "hair";
+    const col = new THREE.Color().setRGB(...res.colour);
+    for (const [nm, V, F, e] of MK.parts(res)) {
+      if (!e) continue; // the body: the figure's own is shown
+      const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(Float32Array.from(V), 3));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(Float32Array.from(e.N), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from(e.C), 3));
+      geo.setIndex(new THREE.Uint32BufferAttribute(Uint32Array.from(F), 1));
+      let mat;
+      if (e.uv) { geo.setAttribute("uv", new THREE.Float32BufferAttribute(Float32Array.from(e.uv), 2)); mat = new THREE.MeshStandardMaterial({ color: col, map: strandTexture(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0, roughness: 0.45 }); }
+      else mat = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, side: THREE.DoubleSide, metalness: 0, roughness: 0.75 });
+      const m = new THREE.Mesh(geo, mat); m.name = nm; m.frustumCulled = false; g.add(m);
+    }
+    return g;
+  }
+  async function makeHair(id) {
+    clearHair(); const r = S.figure && S.figure.report; if (!id || !r || !r.ok) { showHairInfo(); drawHead(); return null; }
+    const st = MK.styleById(id); showLoading("Growing " + st.name.toLowerCase() + "…"); await new Promise(res => setTimeout(res, 30));
+    try {
+      const res = MK.make(r.head.V, st, HeadCore.LM), g = hairMeshes(res, r.head); hairRoot.add(g);
+      S.hair = { id, ms: res.ms, headTris: res.headTris, meshes: g.children.length, log: res.log.slice(), fit: res.fit, res };
+    } catch (e) { toast("The hair could not be made on this head: " + ((e && e.message) || e), 6000); }
+    hideLoading(); showHairInfo(); drawHead(); kick(600); return S.hair;
+  }
+  // the maker's fit steps (measure, adjust, rebuild from the same seed) in plain words
+  const FIT_WORDS = { tube_n: "braids, tails and buns with fewer sides", cap_seg: "fewer steps along each top card", lock_spacing: "the locks a little farther apart", cap_density: "fewer top cards" };
+  function plainFit(line) {
+    let m;
+    if ((m = /^top cover (\d+)%/.exec(line))) return "the top was only " + m[1] + "% covered, so a lower band of hair was added";
+    if ((m = /^temple cards ([\d.]+) mm off/.exec(line))) return "the hair at the temples stood " + m[1] + " mm off the head, so it was laid closer";
+    if ((m = /^moustache middle (\d+)% open/.exec(line))) return "the moustache was " + m[1] + "% open in the middle, so its middle was brought down to the lip";
+    if ((m = /^back fill ([\d.]+)%/.exec(line))) return "the back was " + m[1] + "% filled, so the hair below the jaw was fanned out more";
+    if ((m = /^(\d+) head triangles: (.*)$/.exec(line))) return Number(m[1]).toLocaleString("en") + " triangles, over budget, so " + m[2].split(", ").map(k => FIT_WORDS[k.split(" ")[0]] || k).join(" and ");
+    return line;
+  }
+  function showHairInfo() {
+    const h = S.hair, el = $("hairInfo");
+    el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
+  }
+  async function pickStyle(id) { S.style = id; showStyles(); await makeHair(id); remember(); return S.hair; }
+
+  /* ---------- kept in this browser: the figure, the hairline step and the style ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshbarber", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
   let rememberTimer = 0;
   function remember() {
@@ -170,7 +236,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -178,7 +244,7 @@
   async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
-    if (w.step) S.step = w.step;
+    if (w.step) S.step = w.step; S.style = w.style || "";
     await openFigure(new File([w.figure.bytes], w.figure.name));
   }
   $("resume").addEventListener("click", resume);
@@ -333,6 +399,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
+  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle,
+    hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

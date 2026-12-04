@@ -27,7 +27,7 @@ skeleton (what MeshTailor makes); other skeletons come after v1, as in MeshGrip.
 | Stage | Makes | You judge |
 |---|---|---|
 | 1. Open a figure, find the head (done) | The page; reads the figure from its own bytes; finds MakeHuman's head and the game skeleton's head bone; lights the scalp for the four hairline steps (Full, High, Receded, Horseshoe) and the head's named points; refuses what it cannot use, with the repair | Nothing to look at yet beyond the lit scalp |
-| 2. Hair on the head | The offline maker in the browser: the scalp layer, locks, buns, braids, tails; four built-in styles from the approved cast work under plain names (Long and loose with a front braid; Two buns and braids; Top knot and tail; Thinning with long locks); plain colour. Compared side by side with the approved offline hair on the same head; the same checks (scalp covered from every side, hair outside the skin, the triangle budget of 12,000) | One sheet: each style in the browser beside its approved offline version |
+| 2. Hair on the head (done, 4 Dec) | The offline maker in the browser: the scalp layer, locks, buns, braids, tails; four built-in styles from the approved cast work under plain names (Long and loose with a front braid; Two buns and braids; Top knot and tail; Thinning with long locks); plain colour. Compared side by side with the approved offline hair on the same head; the same checks (scalp covered from every side, hair outside the skin, the triangle budget of 12,000) | One sheet: each style in the browser beside its approved offline version |
 | 3. Beards | The approved beard and moustache (grid layer, lying face cards, lip band, the moustache joined in the middle); 6,000 triangles | A sheet of beards |
 | 4. Every head | The maker's fitting rules (measure and adjust per head, the same seed each try) and the 20-head sweep: the cast, the band, a small girl, an elder, a two-year-old, the widest and narrowest skulls, the biggest ears and head | Sheet of the sweep with its table |
 | 5. Export | The hair into the figure's file on the head bone, up to 16 small bones of its own for tails, braids and beards; the body's 121 bones untouched; a hair-only file too. Blender round trip checked | A figure opened in Blender |
@@ -51,7 +51,17 @@ generated hair.
 - Every check is proven by breaking its feature on purpose (`MESHBARBER_BREAK=<name>`); `node test/prove.js` must say
   "all checks pass and every break is caught".
 
-## 4. What stage 1 found
+## 4. What stage 2 found
+
+- The browser maker makes the approved hair: two styles bit for bit, Top knot and tail but for rounding noise in
+  normals that are 0, Thinning with long locks but for one beard card's root (0.3 mm), from a tie on the face's middle
+  line. Each style takes 0.5 to 2 s in the browser (the offline maker about 10 s).
+- The four approved styles never needed two of the fit rules (the back fan, the moustache's middle) on their own
+  heads, so the checks also make Thinning with long locks on heads H04 and H12, where the offline maker used them.
+- On Tobb's head, the styles made for other heads fit within the budget by the same rules (Thinning with long locks
+  takes 8 s there: four rebuilds to come under 12,000 triangles).
+
+## 5. What stage 1 found
 
 - Tobb's head, read from his MeshTailor file, is the offline maker's test head H01 point for point (within 0.001 mm),
   so the offline maker's numbers carry over to the browser without change.

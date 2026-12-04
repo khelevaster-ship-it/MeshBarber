@@ -2,13 +2,13 @@
 
 <p align="center">A browser tool that grows hair and beards on a 3D character's head, tied to the head so they follow it.<br>The fourth tool after <a href="https://github.com/khelevaster-ship-it/Meshshears">MeshShears</a> (cut), <a href="https://github.com/khelevaster-ship-it/MeshTailor">MeshTailor</a> (dress) and <a href="https://github.com/khelevaster-ship-it/MeshGrip">MeshGrip</a> (hold).</p>
 
-<p align="center"><img src="https://img.shields.io/badge/version-0.1%20stage%201-39c5cf" alt="Version 0.1, stage 1"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
+<p align="center"><img src="https://img.shields.io/badge/version-0.2%20stage%202-39c5cf" alt="Version 0.2, stage 2"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
 
 > [!NOTE]
 > **Being built, and AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and
-> judging the results by eye. This is stage 1 of 8 (plan: [docs/plan.md](docs/plan.md)): the page opens a figure and
-> finds its head and scalp. The hair itself comes in stage 2: the hair maker already made our game's approved hair
-> offline, and is being rebuilt to run in the browser.
+> judging the results by eye. This is stage 2 of 8 (plan: [docs/plan.md](docs/plan.md)): the page opens a figure,
+> finds its head and grows one of four built-in styles on it. The hair maker made our game's approved hair offline;
+> it now runs in the browser and makes the same hair.
 
 ## Start
 
@@ -20,7 +20,9 @@ our game, dressed in MeshTailor.
 
 ## What it does
 
-Now (stage 1):
+<p align="center"><img src="docs/img/stage2_hair.png" width="800" alt="Tobb with Top knot and tail grown on his own head in the page; the Hair card lists the four built-in styles."></p>
+
+Now (stages 1 and 2):
 
 - Reads the figure's own bytes, with all **eight** bone weights a point. The file is only read; nothing in it is changed.
 - Finds **MakeHuman's head** (a body of 13,380 points: a MakeHuman or MPFB body, or MeshTailor's **New body**) on the
@@ -28,11 +30,16 @@ Now (stage 1):
   brow, crown, nape, chin, front hairline and ears, and the scalp for each hairline step.
 - Lights up the scalp for the hairline you pick: **Full**, **High**, **Receded** or **Horseshoe** (bald on top).
 - Reads the front from the head itself and up from the file, so a figure turned any way, or in centimetres, works.
+- Grows hair on the figure's own head: **Long and loose with a front braid**, **Two buns and braids**, **Top knot
+  and tail**, **Thinning with long locks** (with a beard). The hair is solid pieces (locks, buns, braids, tails, the
+  top) and strand cards (strips with a picture of strands, cut out), within 12,000 triangles. The maker measures what
+  it made (how well the top is covered, how far the temple hair stands off, the moustache's middle, the back's fill,
+  the triangle count) and rebuilds from the same seed until it fits; the card says what it fitted, in plain words.
 - Refuses what it cannot put hair on, and the message is the repair: another skeleton family (Mixamo, Rigify, VRM…),
   a body not on MakeHuman's points, the body left out of the export, a scalp that does not follow the head bone, a
   head bone scaled unevenly, no bones, a packed (Draco) file.
 
-Coming, in order: the hair (2), beards (3), every head shape (4), the export for game engines (5), swinging hair (6),
+Coming, in order: beards on any style (3), every head shape (4), the export for game engines (5), swinging hair (6),
 your own styles (7), the release (8).
 
 ## Proof
@@ -43,9 +50,18 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Checks | Run | Result |
 |---|---|---|
 | The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
-| The page: the card, the lit scalp, the head's points, refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 20 pass; 10 breaks each fail |
+| The page: the card, the lit scalp, the head's points, the hair styles, refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 26 pass; 14 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
+| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed | `node test/hair_checks.js` | 29 pass; 45 breaks each fail |
+
+How close is "the same"? Each style is checked by the fingerprint the approved hair is recorded by (every mesh's
+points, normals, colours, uv and triangles, hashed). Two styles match bit for bit. Top knot and tail matches once
+normals that are 0 but for rounding (around 1e-10) are counted as 0. Thinning with long locks matches in every mesh
+but the beard cards, where one card's root sits on the face's middle line between two equally near skin points and
+the browser's search picks the other one: that card's root is 0.3 mm away, and one moustache card faces the other way.
+The checks hold the beard cards to 1 mm. The strand picture differs from the offline one in 3 grey values of a
+million, by one level.
 
 One check worth naming: Tobb's head, read from his file, is point for point the test head the offline hair maker was
 built on (within a thousandth of a millimetre), so the offline maker's numbers carry over unchanged.
@@ -58,6 +74,7 @@ built on (within a thousandth of a millimetre), so the offline maker's numbers c
 | `head_core.js` | Reading the figure and finding the head (runs in the page and in the checks) |
 | `head/head_landmarks.json` | The head's named points and scalp regions on MakeHuman's 13,380 points (`head/landmarks.js` is made from it) |
 | `glb_core.js` | Reading a .glb from its own bytes |
+| `hair/` | The hair maker: `maker.js` is its doorway; `rng.js` numpy's random numbers; `head.js` the head; `paths.js` where the hair goes; `cards.js` the pieces and the fitting; `beard.js` the beard; `glb_out.js` the hair as a .glb and its fingerprint; `styles.js` and `body_data.js` its data (made by `tools/make_hair_data.py`) |
 | `style.css`, `pin_notes.js`, `SKELETON.md`, `skeleton_rules.json`, `labels.js` | Shared with MeshTailor, MeshShears and MeshGrip, byte for byte |
 | `docs/plan.md` | The plan, stage by stage |
 

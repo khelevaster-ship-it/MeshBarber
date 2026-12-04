@@ -10,6 +10,8 @@ const BREAKS = {
   marks: "the head's points are not shown", testmodel: "Load the test model points at a missing file",
   pinsteal: "pin notes take every button, so right drag no longer turns", viewkeys: "R no longer goes back to the head",
   headview: "the view opens on the whole figure, not the head", phonewide: "the panel too wide for a phone", remember: "nothing is kept in the browser",
+  nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
+  scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -25,12 +27,16 @@ const EDITS = {
   headview: ["app.js", "if (r && r.ok) { // the head", "if (false) { // the head"],
   phonewide: ["index.html", "/* what this tool adds to the shared look */", "#panel { min-width: 640px; }"],
   remember: ["app.js", "if (S.noRemember) return;", "return;"],
+  nohair: ["app.js", "async function pickStyle(id) { S.style = id;", "async function pickStyle(id) { return null; S.style = id;"],
+  hairframe: ["app.js", "new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z))", "new THREE.Matrix4()"],
+  scalpunder: ["app.js", "if (S.showScalp && !S.hair) {", "if (S.showScalp) {"],
+  stylekeep: ["app.js", "S.style = w.style || \"\";", "S.style = \"\";"],
 };
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshbarber-"));
   for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
-  for (const d of ["vendor", "test_model", "head"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
+  for (const d of ["vendor", "test_model", "head", "hair"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
 }
@@ -58,12 +64,27 @@ function copyPage() {
     const mk = await page.evaluate(() => window.__meshbarber.markCount || 0);
     check("the head's points are shown: brow, crown, nape, chin, front hairline and both ears", mk === 7, mk + " points");
     await page.screenshot({ path: path.join(tmp, "view.png") });
+    // the hair: the four built-in styles under plain names, grown on the figure's own head
+    const names = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
+    check("the Hair card offers None and the four built-in styles under plain names", JSON.stringify(names) === JSON.stringify(["None", "Long and loose with a front braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]), names.join("; "));
+    await page.click("#styles button[data-style='top_knot_tail']"); await page.waitForFunction(() => !!window.__meshbarber.hair || document.querySelector("#toast:not([hidden])") || window.__meshbarber.style === "top_knot_tail" && document.getElementById("loading").hidden, null, { timeout: 60000 }); await page.waitForTimeout(100);
+    const hs = await page.evaluate(() => { const S = window.__meshbarber, h = S.hair; return { h: h && { tris: h.headTris, meshes: h.meshes, ms: h.ms }, info: document.getElementById("hairInfo").textContent, lit: S.scalpTris, box: window.__meshbarberApi.hairBox(), W: S.figure.report.head.world, P: HeadCore.LM.points }; });
+    check("Top knot and tail grows on Tobb's head, within the triangle budget, and the card says so", !!hs.h && hs.h.meshes > 0 && hs.h.tris <= 12000 && /Made in [\d.]+ s on this head: [\d,]+ triangles/.test(hs.info), hs.info.slice(0, 140));
+    { const at = k => [0, 1, 2].map(q => hs.W[hs.P[k] * 3 + q]), cr = at("crown"), ch = at("chin"), b = hs.box, inside = p => b && p.every((v, q) => v > b.min[q] - 0.01 && v < b.max[q] + 0.01);
+      check("the hair sits on the head: the crown is inside the hair, the hair is a head's size, and none of it falls below the shoulders", !!b && inside(cr) && b.max[1] - b.min[1] < 0.6 && b.min[1] > ch[1] - 0.35, b ? "hair from " + b.min.map(v => v.toFixed(2)) + " to " + b.max.map(v => v.toFixed(2)) + "; crown " + cr.map(v => v.toFixed(2)) : "no hair"); }
+    check("under the hair the scalp is not lit (it would show between the cards)", hs.lit === 0, hs.lit + " lit triangles");
+    await page.screenshot({ path: path.join(tmp, "hair.png") });
+    await page.click("#styles button[data-style='']"); await page.waitForTimeout(100);
+    const off = await page.evaluate(() => ({ h: window.__meshbarber.hair, box: window.__meshbarberApi.hairBox(), lit: window.__meshbarber.scalpTris }));
+    check("None takes the hair off and the scalp lights again", !off.h && !off.box && off.lit > 0, JSON.stringify({ hair: !!off.h, lit: off.lit }));
+    await page.click("#styles button[data-style='top_knot_tail']"); await page.waitForFunction(() => !!window.__meshbarber.hair, null, { timeout: 60000 }).catch(() => {});
     // kept in this browser
     await page.click("#step-receded"); await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
     const canResume = await page.isVisible("#resume");
     if (canResume) await page.click("#resume"); else await page.click("#emptyTest"); // without it, the test model again for the checks below
     await page.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done, null, { timeout: 60000 });
     check("kept in this browser: after a reload, Continue brings back the figure and its hairline", canResume && await page.evaluate(() => window.__meshbarber.step === "receded" && !!window.__meshbarber.figure.report.ok));
+    check("kept in this browser: and its hair style, grown again", canResume && await page.evaluate(() => window.__meshbarber.style === "top_knot_tail" && !!window.__meshbarber.hair));
     // view controls (MeshTailor's), with Pin a note on as well
     const az0 = await page.evaluate(() => window.__meshbarber.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };
@@ -88,10 +109,11 @@ function copyPage() {
       ["noskin", /Export with the body's bones/, "a figure with no bones is refused, naming the MeshTailor setting"]]) {
       await page.setInputFiles("#modelInput", files[n]); await page.waitForFunction(nm => window.__meshbarber.figure && window.__meshbarber.figure.done && window.__meshbarber.figure.name === nm + ".glb", n);
       const vr = await page.$eval("#verdict", e => ({ cls: e.className, t: e.textContent })), lit = await page.evaluate(() => window.__meshbarber.scalpTris || 0), hid = await page.$eval("#stepCard", e => e.hidden);
-      check(what + "; nothing is lit", /no/.test(vr.cls) && re.test(vr.t) && hid && !lit, vr.t.slice(0, 100));
+      const hairGone = await page.evaluate(() => !window.__meshbarberApi.hairBox() && document.getElementById("hairCard").hidden);
+      check(what + "; nothing is lit and no hair is grown", /no/.test(vr.cls) && re.test(vr.t) && hid && !lit && hairGone, vr.t.slice(0, 100));
     }
     check("no script errors", !errors.length, errors.join(" | "));
-    if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_scalp.png"));
+    if (!B) { fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_scalp.png")); fs.copyFileSync(path.join(tmp, "hair.png"), path.join(DIR, "docs", "img", "stage2_hair.png")); }
     // the phone
     const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     await phone.goto(url); await phone.evaluate(() => localStorage.removeItem("meshbarber:guide"));
