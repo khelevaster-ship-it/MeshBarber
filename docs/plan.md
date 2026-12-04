@@ -63,7 +63,8 @@ generated hair.
 
 - Joel's notes on the stage 2 sheet (4 Dec): the braid should lie on top of the loose hair all the way down (done: the
   locks part round it, no added triangles); styles are for men or women, and women and children never get beards
-  (done: the figure is said to be a man, woman, boy or girl, and only their styles are offered).
+  (done: the figure is said to be a man, woman, boy or girl, and only their styles are offered). The side braid
+  ends in the two-bun braids' pointed tip, the loose hair parted round the tip too (done, 4 Dec).
 
 ## 5. What stage 1 found
 

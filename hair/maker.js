@@ -21,7 +21,8 @@
   // the recipe as built: the style's recipe with its held rules (a copy; the built-in is never changed)
   function recipe(style) {
     const st = JSON.parse(JSON.stringify(style.recipe));
-    if (style.held && Object.keys(style.held).length) st.game = Object.assign({}, st.game || {}, style.held);
+    const held = BRK === "tipheld" ? Object.assign({}, style.approved_as, style.held) : style.held; // the break puts the approved version's holds back
+    if (held && Object.keys(held).length) st.game = Object.assign({}, st.game || {}, held);
     return st;
   }
   // who a figure is: a man, a woman, a boy or a girl. Men never get women's styles and women never men's; women and

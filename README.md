@@ -38,7 +38,8 @@ Now (stages 1 and 2):
 - Keeps styles to the people they are for: you say who the figure is (a man, a woman, a boy or a girl; it is never
   guessed), and the card offers only their styles. Men and boys never get women's styles, nor women and girls men's,
   and only men get beards. The maker itself refuses a style that is not for the figure.
-- Lays a braid on top of the loose hair all the way down: the locks it would lie among part round it.
+- Lays a braid on top of the loose hair all the way down: the locks it would lie among part round it, on past its tie
+  and its pointed tip. Every braid ends in the same pointed tip below its tie.
 - Refuses what it cannot put hair on, and the message is the repair: another skeleton family (Mixamo, Rigify, VRM…),
   a body not on MakeHuman's points, the body left out of the export, a scalp that does not follow the head bone, a
   head bone scaled unevenly, no bones, a packed (Draco) file.
@@ -57,9 +58,9 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | The page: the card, the lit scalp, the head's points, the hair styles and who they are for, refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 29 pass; 15 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
-| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed | `node test/hair_checks.js` | 35 pass; 48 breaks each fail |
+| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed | `node test/hair_checks.js` | 37 pass; 50 breaks each fail |
 
-Rules added after the approval (the braid on top) are held off when a style is compared with its approved version, and
+Rules added after the approval (the braid on top; the side braid's pointed tip) are held off when a style is compared with its approved version, and
 each has its own check. How close is "the same"? Each style is checked by the fingerprint the approved hair is recorded by (every mesh's
 points, normals, colours, uv and triangles, hashed). Two styles match bit for bit. Top knot and tail matches once
 normals that are 0 but for rounding (around 1e-10) are counted as 0. Thinning with long locks matches in every mesh

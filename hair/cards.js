@@ -162,34 +162,44 @@
   // sideways round it, so the braid shows on top along its whole length; the braid itself keeps its shape. Returns a
   // new list; nothing else changes and no random number is drawn.
   const BRAID_R = 0.0095, BRAID_CLEAR = 0.0015;
+  // the braid's middle line carried on past its end by the tie and the pointed tip below it, so the tip lies on top too
+  function withTip(P, len) {
+    const n = P.length / 3, k = 4, e = [P[n * 3 - 3], P[n * 3 - 2], P[n * 3 - 1]], t = N.unit([e[0] - P[n * 3 - 6], e[1] - P[n * 3 - 5], e[2] - P[n * 3 - 4]], 1e-12), out = new Float64Array((n + k) * 3);
+    out.set(P); for (let i = 1; i <= k; i++) for (let q = 0; q < 3; q++) out[(n + i - 1) * 3 + q] = e[q] + t[q] * len * i / k;
+    return out;
+  }
   function braidOver(X, rec) {
     const H = X.H, s = X.s, mids = [];
     let last = "";
-    for (const r of rec) { if (r.kind === "braid_tube" && last !== "braid_tube" && r.P.length > 6) mids.push({ P: r.P, Nn: H.skinNormals(r.P) }); last = r.kind; }
+    const tipLen = ((X.game && X.game.braid_tip) || 0) * s;
+    for (const r of rec) { if (r.kind === "braid_tube" && last !== "braid_tube" && r.P.length > 6) { const P = tipLen && BRK !== "tipunder" ? withTip(r.P, tipLen + 0.008 * s) : r.P; mids.push({ P, Nn: H.skinNormals(P), m0: r.P.length / 3 }); } last = r.kind; }
     if (!mids.length) return rec;
     const sub3 = (a, i, b) => [a[i * 3] - b[0], a[i * 3 + 1] - b[1], a[i * 3 + 2] - b[2]];
     const part = r => {
       if (r.kind !== "locks" && r.kind !== "locks_in") return r;
       const P = Float64Array.from(r.P), n = P.length / 3, D = new Float64Array(n * 3), A = new Float64Array(n), hits = []; let moved = false;
-      for (const { P: M, Nn } of mids) {
+      for (const { P: M, Nn, m0 } of mids) {
         const m = M.length / 3;
         for (let i = 0; i < n; i++) {
           let bi = 0, bd = Infinity; for (let j = 0; j < m; j++) { const dd = (P[i * 3] - M[j * 3]) ** 2 + (P[i * 3 + 1] - M[j * 3 + 1]) ** 2 + (P[i * 3 + 2] - M[j * 3 + 2]) ** 2; if (dd < bd) { bd = dd; bi = j; } }
           const b = [M[bi * 3], M[bi * 3 + 1], M[bi * 3 + 2]], j0 = Math.max(0, bi - 1), j1 = Math.min(m - 1, bi + 1);
           const t = N.unit(sub3(M, j1, [M[j0 * 3], M[j0 * 3 + 1], M[j0 * 3 + 2]]), 1e-12), u0 = [Nn[bi * 3], Nn[bi * 3 + 1], Nn[bi * 3 + 2]]; // out: away from the skin under the braid
           const ut = N.dot(u0, t), u = N.unit([u0[0] - ut * t[0], u0[1] - ut * t[1], u0[2] - ut * t[2]], 1e-12), e = N.unit(N.cross(t, u), 1e-12);
-          const v = sub3(P, i, b), along = N.dot(v, t), out = N.dot(v, u), lat = N.dot(v, e), reach = BRAID_R * s + 1.2 * (r.w[i] || 0) + BRAID_CLEAR * s;
+          const v = sub3(P, i, b), along = N.dot(v, t), out = N.dot(v, u), lat = N.dot(v, e), reach = (BRAID_R * s + 1.2 * (r.w[i] || 0)) * (bi < m0 ? 1 : Math.sqrt(1 - (bi - m0 + 1) / (m - m0 + 1))) + BRAID_CLEAR * s; // past the braid's end the lane narrows as the tip does
           if ((bi === 0 && along < 0) || (bi === m - 1 && along > 0)) continue; // beyond the braid's ends
           if (out < -BRAID_R * s || Math.abs(lat) >= reach) continue;           // under the braid already, or clear of it
-          hits.push([i, lat, reach, e]); moved = true;
+          hits.push([i, lat, reach, e, bi >= m0]); moved = true;
         }
       }
       if (!moved) return r;
+      // past the braid's end (its tie and tip) only a lock already parted round the braid is held apart, on the same side:
+      // the part carries on down over the tip, and no other lock is moved there
+      const main = hits.filter(h => !h[4]); if (!main.length) return r;
       // the whole lock goes to one side of the braid (the side most of it is on), so it never zigzags across
-      const side = Math.sign(hits.reduce((t, h) => t + h[1], 0)) || 1;
+      const side = Math.sign(main.reduce((t, h) => t + h[1], 0)) || 1;
       for (const [i, lat, reach, e] of hits) { const push = side * reach - lat; if (Math.abs(push) > A[i]) { A[i] = Math.abs(push); for (let q = 0; q < 3; q++) D[i * 3 + q] = e[q] * Math.sign(push); } }
-      // the part eases in and out along the lock (over 5 points each way), so the lock bends round the braid, not kinks
-      const W = 5, A2 = new Float64Array(n), D2 = new Float64Array(n * 3);
+      // the part eases in and out along the lock (over 10 points each way), so the lock bends round the braid, not kinks
+      const W = 10, A2 = new Float64Array(n), D2 = new Float64Array(n * 3);
       for (let i = 0; i < n; i++) for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) {
         const a = A[j] * (1 - Math.abs(i - j) / (W + 1)) ** 2 * (3 - 2 * (1 - Math.abs(i - j) / (W + 1)) ** 1);
         if (a > A2[i]) { A2[i] = a; for (let q = 0; q < 3; q++) D2[i * 3 + q] = D[j * 3 + q]; }
@@ -566,7 +576,7 @@
     return res;
   }
 
-  const api = { braidOver, BRAID_R, GROUPS, DEFAULTS, RULES, gameOf, context, build, buildCards, crownShell, card, strandAtlas, atlas, topCover, templeHeight, frontFill, headTris, HEAD_BUDGET };
+  const api = { braidOver, withTip, BRAID_R, GROUPS, DEFAULTS, RULES, gameOf, context, build, buildCards, crownShell, card, strandAtlas, atlas, topCover, templeHeight, frontFill, headTris, HEAD_BUDGET };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberCards = api;
 })(typeof window !== "undefined" ? window : null);

@@ -51,7 +51,7 @@ built, approved = [], {}
 by_head = {c["head"]: k for k, c in cast.items()}
 for home, sid, name, who in STYLES:
     game = by_head[home]; c = cast[game]; st = json.load(open(os.path.join(KIT, "styles", "cast_" + game + ".json")))
-    built.append({"id": sid, "name": name, "for": who, "recipe": st, "held": c.get("held", {})})
+    built.append({"id": sid, "name": name, "for": who, "recipe": st, "held": {}, "approved_as": c.get("held", {})})  # approved_as: rules the approved version was made without (Joel 4 Dec: Mara's braid takes the pointed tip like Ena's, so nothing is held now)
     v = np.load(os.path.join(KIT, "heads", c["head"] + ".npz"))["v"].astype(np.float32)
     if c["head"] == "H01": assert open(os.path.join(here, "test", "data", "h01_offline_head.f32"), "rb").read() == v.tobytes()
     else: open(os.path.join(out_dir, c["head"].lower() + ".f32"), "wb").write(v.tobytes())

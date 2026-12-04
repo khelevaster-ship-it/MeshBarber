@@ -26,7 +26,7 @@ const BREAKS = {
   lipstrip: "the strip under the lip not tapered", mousgap: "the moustache's middle part too wide", nomoustache: "the moustache cut from the beard's line",
   nosideburn: "the sideburn left out of the beard's line", nobeardcore: "the beard's core tube left out", beardinside: "beard cards laid inside the beard layer",
   // seeds and groups
-  braidunder: "the braid left under the loose hair (no part)",
+  braidunder: "the braid left under the loose hair (no part)", tipheld: "the side braid's pointed tip held off, as before its approval", tipunder: "the braid's tie and tip left under the loose hair",
   // who: the owner's rules (4 Dec)
   anystyle: "any style offered to anyone (a man given a girl's style)", beardanyone: "a beard grown on a woman or a child",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
@@ -76,7 +76,7 @@ check("four built-in styles, under plain names", JSON.stringify(M.STYLES.map(s =
 
 // rules added after the approval, held off when a style is compared with its approved version (each has its own check)
 const NEWER = { braid_over: 0 };
-const asApproved = s => Object.assign({}, s, { held: Object.assign({}, s.held, NEWER) });
+const asApproved = s => Object.assign({}, s, { held: Object.assign({}, s.held, s.approved_as, NEWER) });
 for (const s0 of M.STYLES) {
   const s = asApproved(s0), a = A[s.id], res = M.make(head(a.head), s, LM, s.for[0]), g = M.glb(res), raw = M.fingerprint(g), clean = M.fingerprint(g, true); prints[s.id] = raw.print;
   const nm = '"' + s.name + '" (' + a.head + ")";
@@ -98,8 +98,8 @@ for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
 }
 { // the braid lies on top of the loose hair all the way down (Joel, 4 Dec): every lock passing over it is parted round it
   const s = M.styleById("long_side_braid"), res = M.make(head("H02"), s, LM, "woman"), H = res.H, sc = H.scale, R = CA.BRAID_R * sc;
-  const across = rec => { // lock points lying in the braid's lane (over it or inside it), along its length
-    const Mp = rec.find(r => r.kind === "braid_tube" && r.P.length > 6).P, m = Mp.length / 3, NN = H.skinNormals(Mp); let n = 0;
+  const across = (rec, ext) => { // lock points lying in the braid's lane (over it or inside it), along its length (and on past its end by ext)
+    let Mp = rec.find(r => r.kind === "braid_tube" && r.P.length > 6).P; if (ext) Mp = CA.withTip(Mp, ext); const m = Mp.length / 3, NN = H.skinNormals(Mp); let n = 0;
     const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const l = Math.hypot(...a); return a.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     for (const r of rec) { if (r.kind !== "locks" && r.kind !== "locks_in") continue; for (let i = 0; i < r.P.length / 3; i++) {
       let bi = 0, bd = Infinity; for (let j = 0; j < m; j++) { const d = (r.P[i * 3] - Mp[j * 3]) ** 2 + (r.P[i * 3 + 1] - Mp[j * 3 + 1]) ** 2 + (r.P[i * 3 + 2] - Mp[j * 3 + 2]) ** 2; if (d < bd) { bd = d; bi = j; } }
@@ -107,9 +107,17 @@ for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
       if ((bi === 0 && al < 0) || (bi === m - 1 && al > 0)) continue; if (dot(v, u) > -R && Math.abs(dot(v, e)) < R + r.w[i]) n++; } }
     return n;
   };
-  const before = across(res.rec), after = across(CA.braidOver({ H, s: sc }, res.rec)), held = M.fingerprint(M.glb(M.make(head("H02"), asApproved(s), LM, "woman"))).print, now = M.fingerprint(M.glb(res)).print;
+  const before = across(res.rec), after = across(CA.braidOver({ H, s: sc }, res.rec)), held = M.fingerprint(M.glb(M.make(head("H02"), Object.assign({}, s, { held: Object.assign({}, s.held, NEWER) }), LM, "woman"))).print, now = M.fingerprint(M.glb(res)).print;
   check('"Long and loose with a side braid": the braid lies on top of the loose hair all the way down (no lock left lying over it)', before > 0 && after === 0 && now !== held, before + " lock points over the braid before the rule, " + after + " after; the built-in uses the rule: " + (now !== held));
-  check('"Long and loose with a side braid": the part adds no triangles and needs no refitting', res.headTris === 11818 && !res.log.length, res.headTris + " triangles");
+  const ext = (res.game.braid_tip + 0.008) * sc, tipBefore = across(res.rec, ext) - before, tipAfter = across(CA.braidOver({ H, s: sc, game: res.game }, res.rec), ext);
+  check('"Long and loose with a side braid": the tie and pointed tip at the braid\'s end lie on top too (no lock over them)', tipBefore > 0 && tipAfter === 0, tipBefore + " lock points over the tie and tip without the rule, " + tipAfter + " with it (the braid and tip together)");
+  const unparted = M.make(head("H02"), Object.assign({}, s, { held: Object.assign({}, s.held, NEWER) }), LM, "woman");
+  check('"Long and loose with a side braid": the part adds no triangles and needs no refitting', res.headTris === unparted.headTris && !res.log.length, res.headTris + " triangles with the part, " + unparted.headTris + " without");
+}
+{ // every braid ends in the same pointed tip below its tie (Joel 4 Dec: the side braid takes the tip the two-bun braids have)
+  const ends = [["long_side_braid", "H02"], ["buns_braids", "H04"]].map(([id, h]) => { const s = M.styleById(id), r = M.make(head(h), s, LM, "woman"); return { id, n: s.recipe.braids.length, tips: r.info ? r.info.tips : null, c: r.counts.braid_tip || 0 }; });
+  const ok = ends.every(e => e.c === e.n && e.c > 0), say = ends.map(e => e.id + ": " + e.c + " of " + e.n + " braid ends pointed").join("; ");
+  check("every built-in braid ends in the pointed tip, the side braid's like the two-bun braids'", ok && M.STYLES.every(s => !("braid_tip" in s.held)), say);
 }
 { // who a style is for: men never get women's styles nor women men's; women and children never get beards
   const forWho = Object.fromEntries(M.WHO.map(w => [w, M.stylesFor(w).map(s => s.id)]));
