@@ -66,7 +66,7 @@ function copyPage() {
     await page.screenshot({ path: path.join(tmp, "view.png") });
     // the hair: the four built-in styles under plain names, grown on the figure's own head
     const names = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
-    check("the Hair card offers None and the four built-in styles under plain names", JSON.stringify(names) === JSON.stringify(["None", "Long and loose with a front braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]), names.join("; "));
+    check("the Hair card offers None and the four built-in styles under plain names", JSON.stringify(names) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]), names.join("; "));
     await page.click("#styles button[data-style='top_knot_tail']"); await page.waitForFunction(() => !!window.__meshbarber.hair || document.querySelector("#toast:not([hidden])") || window.__meshbarber.style === "top_knot_tail" && document.getElementById("loading").hidden, null, { timeout: 60000 }); await page.waitForTimeout(100);
     const hs = await page.evaluate(() => { const S = window.__meshbarber, h = S.hair; return { h: h && { tris: h.headTris, meshes: h.meshes, ms: h.ms }, info: document.getElementById("hairInfo").textContent, lit: S.scalpTris, box: window.__meshbarberApi.hairBox(), W: S.figure.report.head.world, P: HeadCore.LM.points }; });
     check("Top knot and tail grows on Tobb's head, within the triangle budget, and the card says so", !!hs.h && hs.h.meshes > 0 && hs.h.tris <= 12000 && /Made in [\d.]+ s on this head: [\d,]+ triangles/.test(hs.info), hs.info.slice(0, 140));

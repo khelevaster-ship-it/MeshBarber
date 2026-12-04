@@ -30,7 +30,7 @@ Now (stages 1 and 2):
   brow, crown, nape, chin, front hairline and ears, and the scalp for each hairline step.
 - Lights up the scalp for the hairline you pick: **Full**, **High**, **Receded** or **Horseshoe** (bald on top).
 - Reads the front from the head itself and up from the file, so a figure turned any way, or in centimetres, works.
-- Grows hair on the figure's own head: **Long and loose with a front braid**, **Two buns and braids**, **Top knot
+- Grows hair on the figure's own head: **Long and loose with a side braid**, **Two buns and braids**, **Top knot
   and tail**, **Thinning with long locks** (with a beard). The hair is solid pieces (locks, buns, braids, tails, the
   top) and strand cards (strips with a picture of strands, cut out), within 12,000 triangles. The maker measures what
   it made (how well the top is covered, how far the temple hair stands off, the moustache's middle, the back's fill,

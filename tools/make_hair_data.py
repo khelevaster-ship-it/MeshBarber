@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cleanprint import print_of  # noqa: E402
 
 # the approved style made on each test head -> plain id, plain name (the kit's own names are only read, never written)
-STYLES = [("H02", "long_front_braid", "Long and loose with a front braid"), ("H04", "buns_braids", "Two buns and braids"),
+STYLES = [("H02", "long_front_braid", "Long and loose with a side braid"), ("H04", "buns_braids", "Two buns and braids"),
           ("H01", "top_knot_tail", "Top knot and tail"), ("H03", "thinning_locks", "Thinning with long locks")]
 
 x = np.load(os.path.join(KIT, "data", "X7536_prov.npz"), allow_pickle=True)

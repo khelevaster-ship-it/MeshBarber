@@ -69,7 +69,7 @@ function bearded(nm, a, g, clean, key) {
   const d = beardDiff(g, key);
   check(nm + ": the beard cards are the offline maker's within 1 mm (the middle-line tie)", d.same && d.far < 1e-3 && d.moved <= 12 && d.turned <= 12 && d.flipped <= 24 && d.tris === 0, d.say);
 }
-check("four built-in styles, under plain names", JSON.stringify(M.STYLES.map(s => s.name)) === JSON.stringify(["Long and loose with a front braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]) && M.STYLES.every(s => A[s.id]), M.STYLES.map(s => s.name).join("; "));
+check("four built-in styles, under plain names", JSON.stringify(M.STYLES.map(s => s.name)) === JSON.stringify(["Long and loose with a side braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]) && M.STYLES.every(s => A[s.id]), M.STYLES.map(s => s.name).join("; "));
 
 for (const s of M.STYLES) {
   const a = A[s.id], res = M.make(head(a.head), s, LM), g = M.glb(res), raw = M.fingerprint(g), clean = M.fingerprint(g, true); prints[s.id] = raw.print;
