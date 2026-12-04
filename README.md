@@ -45,6 +45,7 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
 | The page: the card, the lit scalp, the head's points, refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 20 pass; 10 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
+| The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
 
 One check worth naming: Tobb's head, read from his file, is point for point the test head the offline hair maker was
 built on (within a thousandth of a millimetre), so the offline maker's numbers carry over unchanged.
