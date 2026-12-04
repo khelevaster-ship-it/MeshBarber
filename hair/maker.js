@@ -24,16 +24,26 @@
     if (style.held && Object.keys(style.held).length) st.game = Object.assign({}, st.game || {}, style.held);
     return st;
   }
-  // V: the head's 13,380 points; LM: head/head_landmarks.json; style: a built-in (or its id)
-  function make(V, style, LM) {
+  // who a figure is: a man, a woman, a boy or a girl. Men never get women's styles and women never men's; women and
+  // children never get beards (the owner's rules, 4 Dec 2026)
+  const WHO = ["man", "woman", "boy", "girl"], WHO_NAMES = { man: "Man", woman: "Woman", boy: "Boy", girl: "Girl" };
+  const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
+  const fits = (style, who) => BRK === "anystyle" || (style.for || []).includes(who);
+  const stylesFor = who => STYLES.filter(s => fits(s, who));
+  const beardAllowed = who => BRK === "beardanyone" || who === "man";
+  // V: the head's 13,380 points; LM: head/head_landmarks.json; style: a built-in (or its id); who: one of WHO
+  function make(V, style, LM, who) {
     if (typeof style === "string") style = styleById(style);
-    const b = body(), H = new HD.Head(V, b.tri, b.skin, LM), st = recipe(style), t = Date.now(), res = CA.build(H, st, LM);
-    res.ms = Date.now() - t; res.H = H; res.style = style; res.colour = st.colour;
+    if (!WHO.includes(who)) throw new Error("Say who this is (a man, a woman, a boy or a girl) before growing hair.");
+    if (!fits(style, who)) throw new Error(style.name + " is not a style for a " + who + ".");
+    const st = recipe(style); if (st.beard && st.beard.on && !beardAllowed(who)) st.beard.on = false;
+    const b = body(), H = new HD.Head(V, b.tri, b.skin, LM), t = Date.now(), res = CA.build(H, st, LM);
+    res.ms = Date.now() - t; res.H = H; res.style = style; res.colour = st.colour; res.who = who; res.beard = !!(st.beard && st.beard.on);
     return res;
   }
   // the hair as the offline maker's .glb (png: the strand picture's PNG bytes; the fingerprint leaves pictures out)
   function glb(res, png) { return GO.writeGlb(GO.hairParts(res.H, res), res.colour, png || new Uint8Array(8)); }
-  const api = { STYLES, styleById, recipe, make, glb, body, fingerprint: GO.fingerprint, parts: (res) => GO.hairParts(res.H, res) };
+  const api = { STYLES, WHO, WHO_NAMES, stylesFor, fits, beardAllowed, styleById, recipe, make, glb, body, fingerprint: GO.fingerprint, parts: (res) => GO.hairParts(res.H, res) };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberMaker = api;
 })(typeof window !== "undefined" ? window : null);

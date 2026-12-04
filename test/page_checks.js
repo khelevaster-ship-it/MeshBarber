@@ -12,6 +12,7 @@ const BREAKS = {
   headview: "the view opens on the whole figure, not the head", phonewide: "the panel too wide for a phone", remember: "nothing is kept in the browser",
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
+  whoall: "every style offered to everyone (a man offered a girl's buns)",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -27,7 +28,8 @@ const EDITS = {
   headview: ["app.js", "if (r && r.ok) { // the head", "if (false) { // the head"],
   phonewide: ["index.html", "/* what this tool adds to the shared look */", "#panel { min-width: 640px; }"],
   remember: ["app.js", "if (S.noRemember) return;", "return;"],
-  nohair: ["app.js", "async function pickStyle(id) { S.style = id;", "async function pickStyle(id) { return null; S.style = id;"],
+  nohair: ["app.js", "S.style = id; showStyles(); await makeHair(id);", "return null;"],
+  whoall: ["app.js", "list = S.who ? MK.stylesFor(S.who) : [];", "list = S.who ? MK.STYLES : [];"],
   hairframe: ["app.js", "new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z))", "new THREE.Matrix4()"],
   scalpunder: ["app.js", "if (S.showScalp && !S.hair) {", "if (S.showScalp) {"],
   stylekeep: ["app.js", "S.style = w.style || \"\";", "S.style = \"\";"],
@@ -65,8 +67,14 @@ function copyPage() {
     check("the head's points are shown: brow, crown, nape, chin, front hairline and both ears", mk === 7, mk + " points");
     await page.screenshot({ path: path.join(tmp, "view.png") });
     // the hair: the four built-in styles under plain names, grown on the figure's own head
-    const names = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
-    check("the Hair card offers None and the four built-in styles under plain names", JSON.stringify(names) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]), names.join("; "));
+    const names = await page.$$eval("#styles button", bs => bs.map(b => b.textContent)), who = await page.evaluate(() => window.__meshbarber.who);
+    check("the test model is a man, and the Hair card offers only men's styles", who === "man" && JSON.stringify(names) === JSON.stringify(["None", "Top knot and tail", "Thinning with long locks"]), who + ": " + names.join("; "));
+    await page.click("#who button[data-who='girl']"); await page.waitForTimeout(50);
+    const girl = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
+    check("said to be a girl, the card offers only women's and girls' styles", JSON.stringify(girl) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids"]), girl.join("; "));
+    const refused = await page.evaluate(() => window.__meshbarberApi.pickStyle("thinning_locks").then(h => !h && !window.__meshbarber.hair));
+    check("a girl cannot be given a man's style (with a beard) even by asking for it", refused);
+    await page.click("#who button[data-who='man']"); await page.waitForTimeout(50);
     await page.click("#styles button[data-style='top_knot_tail']"); await page.waitForFunction(() => !!window.__meshbarber.hair || document.querySelector("#toast:not([hidden])") || window.__meshbarber.style === "top_knot_tail" && document.getElementById("loading").hidden, null, { timeout: 60000 }); await page.waitForTimeout(100);
     const hs = await page.evaluate(() => { const S = window.__meshbarber, h = S.hair; return { h: h && { tris: h.headTris, meshes: h.meshes, ms: h.ms }, info: document.getElementById("hairInfo").textContent, lit: S.scalpTris, box: window.__meshbarberApi.hairBox(), W: S.figure.report.head.world, P: HeadCore.LM.points }; });
     check("Top knot and tail grows on Tobb's head, within the triangle budget, and the card says so", !!hs.h && hs.h.meshes > 0 && hs.h.tris <= 12000 && /Made in [\d.]+ s on this head: [\d,]+ triangles/.test(hs.info), hs.info.slice(0, 140));
@@ -112,6 +120,12 @@ function copyPage() {
       const hairGone = await page.evaluate(() => !window.__meshbarberApi.hairBox() && document.getElementById("hairCard").hidden);
       check(what + "; nothing is lit and no hair is grown", /no/.test(vr.cls) && re.test(vr.t) && hid && !lit && hairGone, vr.t.slice(0, 100));
     }
+    // a figure opened from a file: who it is is asked, never guessed, and no style is offered until it is said
+    await page.setInputFiles("#modelInput", F.BOY); await page.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done && window.__meshbarber.figure.name === "boy_dressed.glb");
+    const ask = await page.evaluate(() => ({ who: window.__meshbarber.who, styles: document.querySelectorAll("#styles button").length, asked: !document.getElementById("whoAsk").hidden }));
+    await page.click("#who button[data-who='boy']"); await page.waitForTimeout(50);
+    const boy = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
+    check("a figure from a file: the card asks who it is and offers no style until told; a boy then gets the boys' style only", !ask.who && !ask.styles && ask.asked && JSON.stringify(boy) === JSON.stringify(["None", "Top knot and tail"]), JSON.stringify(ask) + " then " + boy.join("; "));
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) { fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_scalp.png")); fs.copyFileSync(path.join(tmp, "hair.png"), path.join(DIR, "docs", "img", "stage2_hair.png")); }
     // the phone

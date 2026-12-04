@@ -21,8 +21,8 @@
 .verdict .repair { margin-top: 4px; }
 .fingerkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .fingerkey span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; background: var(--c); vertical-align: -1px; border: 1px solid var(--line); }
-#steps .on, #styles .on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-#steps, #styles { flex-wrap: wrap; }
+#steps .on, #styles .on, #who .on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+#steps, #styles, #who { flex-wrap: wrap; }
 .soon { font-size: 12px; color: var(--muted); margin-top: 6px; }
 </style>
 <script src="coi-serviceworker.js"></script>
@@ -94,7 +94,10 @@
     </section>
     <section class="card" id="hairCard" hidden>
       <h2>Hair</h2>
-      <div class="row" id="styles" role="group" aria-label="Style"></div>
+      <div class="sub">Who is this?</div>
+      <div class="row" id="who" role="group" aria-label="Who is this"></div>
+      <div id="whoAsk" class="sub" style="margin-top:6px">Say who this is to see their styles. Men and boys get men's styles, women and girls women's; only men get beards.</div>
+      <div class="row" id="styles" role="group" aria-label="Style" style="margin-top:8px"></div>
       <div id="hairInfo" class="sub" style="margin-top:6px">Pick a style to grow it on this head.</div>
       <div class="soon">Built-in styles for now; beards on any style, other heads' fitting and your own styles come in later stages.</div>
     </section>

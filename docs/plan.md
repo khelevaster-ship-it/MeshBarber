@@ -61,6 +61,10 @@ generated hair.
 - On Tobb's head, the styles made for other heads fit within the budget by the same rules (Thinning with long locks
   takes 8 s there: four rebuilds to come under 12,000 triangles).
 
+- Joel's notes on the stage 2 sheet (4 Dec): the braid should lie on top of the loose hair all the way down (done: the
+  locks part round it, no added triangles); styles are for men or women, and women and children never get beards
+  (done: the figure is said to be a man, woman, boy or girl, and only their styles are offered).
+
 ## 5. What stage 1 found
 
 - Tobb's head, read from his MeshTailor file, is the offline maker's test head H01 point for point (within 0.001 mm),

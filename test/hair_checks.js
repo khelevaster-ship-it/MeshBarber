@@ -26,6 +26,9 @@ const BREAKS = {
   lipstrip: "the strip under the lip not tapered", mousgap: "the moustache's middle part too wide", nomoustache: "the moustache cut from the beard's line",
   nosideburn: "the sideburn left out of the beard's line", nobeardcore: "the beard's core tube left out", beardinside: "beard cards laid inside the beard layer",
   // seeds and groups
+  braidunder: "the braid left under the loose hair (no part)",
+  // who: the owner's rules (4 Dec)
+  anystyle: "any style offered to anyone (a man given a girl's style)", beardanyone: "a beard grown on a woman or a child",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
 module.exports = { BREAKS };
@@ -71,10 +74,13 @@ function bearded(nm, a, g, clean, key) {
 }
 check("four built-in styles, under plain names", JSON.stringify(M.STYLES.map(s => s.name)) === JSON.stringify(["Long and loose with a side braid", "Two buns and braids", "Top knot and tail", "Thinning with long locks"]) && M.STYLES.every(s => A[s.id]), M.STYLES.map(s => s.name).join("; "));
 
-for (const s of M.STYLES) {
-  const a = A[s.id], res = M.make(head(a.head), s, LM), g = M.glb(res), raw = M.fingerprint(g), clean = M.fingerprint(g, true); prints[s.id] = raw.print;
+// rules added after the approval, held off when a style is compared with its approved version (each has its own check)
+const NEWER = { braid_over: 0 };
+const asApproved = s => Object.assign({}, s, { held: Object.assign({}, s.held, NEWER) });
+for (const s0 of M.STYLES) {
+  const s = asApproved(s0), a = A[s.id], res = M.make(head(a.head), s, LM, s.for[0]), g = M.glb(res), raw = M.fingerprint(g), clean = M.fingerprint(g, true); prints[s.id] = raw.print;
   const nm = '"' + s.name + '" (' + a.head + ")";
-  if (s.id === "long_front_braid" || s.id === "buns_braids")
+  if (s.id === "long_side_braid" || s.id === "buns_braids")
     check(nm + " is the approved offline hair, bit for bit", raw.print === a.print, raw.print + " vs " + a.print);
   else if (s.id === "top_knot_tail") // the bun core's pole and a few flat cards have normals whose 0 is rounding noise (1e-10) either side
     check(nm + " is the approved offline hair, bit for bit apart from rounding noise in normals that are 0", clean.print === a.clean, clean.print + " vs " + a.clean);
@@ -86,12 +92,39 @@ for (const s of M.STYLES) {
 }
 // the fit rules the approved styles never needed on their own heads, each on a head where the offline maker used it
 for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
-  const s = M.styleById(a.style), res = M.make(head(a.head), s, LM), g = M.glb(res), nm = '"' + s.name + '" on head ' + a.head + " (" + a.why + ")";
+  const s = asApproved(M.styleById(a.style)), res = M.make(head(a.head), s, LM, "man"), g = M.glb(res), nm = '"' + s.name + '" on head ' + a.head + " (" + a.why + ")";
   check(nm + ": the fit steps are the offline maker's", JSON.stringify(res.log) === JSON.stringify(a.log) && JSON.stringify(res.fit) === JSON.stringify(a.fit), res.log.join("; "));
   bearded(nm, a, g, M.fingerprint(g, true), key);
 }
+{ // the braid lies on top of the loose hair all the way down (Joel, 4 Dec): every lock passing over it is parted round it
+  const s = M.styleById("long_side_braid"), res = M.make(head("H02"), s, LM, "woman"), H = res.H, sc = H.scale, R = CA.BRAID_R * sc;
+  const across = rec => { // lock points lying in the braid's lane (over it or inside it), along its length
+    const Mp = rec.find(r => r.kind === "braid_tube" && r.P.length > 6).P, m = Mp.length / 3, NN = H.skinNormals(Mp); let n = 0;
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const l = Math.hypot(...a); return a.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    for (const r of rec) { if (r.kind !== "locks" && r.kind !== "locks_in") continue; for (let i = 0; i < r.P.length / 3; i++) {
+      let bi = 0, bd = Infinity; for (let j = 0; j < m; j++) { const d = (r.P[i * 3] - Mp[j * 3]) ** 2 + (r.P[i * 3 + 1] - Mp[j * 3 + 1]) ** 2 + (r.P[i * 3 + 2] - Mp[j * 3 + 2]) ** 2; if (d < bd) { bd = d; bi = j; } }
+      const j0 = Math.max(0, bi - 1), j1 = Math.min(m - 1, bi + 1), t = unit([0, 1, 2].map(q => Mp[j1 * 3 + q] - Mp[j0 * 3 + q])), u0 = [0, 1, 2].map(q => NN[bi * 3 + q]), ut = dot(u0, t), u = unit(u0.map((x, q) => x - ut * t[q])), e = unit(cross(t, u)), v = [0, 1, 2].map(q => r.P[i * 3 + q] - Mp[bi * 3 + q]), al = dot(v, t);
+      if ((bi === 0 && al < 0) || (bi === m - 1 && al > 0)) continue; if (dot(v, u) > -R && Math.abs(dot(v, e)) < R + r.w[i]) n++; } }
+    return n;
+  };
+  const before = across(res.rec), after = across(CA.braidOver({ H, s: sc }, res.rec)), held = M.fingerprint(M.glb(M.make(head("H02"), asApproved(s), LM, "woman"))).print, now = M.fingerprint(M.glb(res)).print;
+  check('"Long and loose with a side braid": the braid lies on top of the loose hair all the way down (no lock left lying over it)', before > 0 && after === 0 && now !== held, before + " lock points over the braid before the rule, " + after + " after; the built-in uses the rule: " + (now !== held));
+  check('"Long and loose with a side braid": the part adds no triangles and needs no refitting', res.headTris === 11818 && !res.log.length, res.headTris + " triangles");
+}
+{ // who a style is for: men never get women's styles nor women men's; women and children never get beards
+  const forWho = Object.fromEntries(M.WHO.map(w => [w, M.stylesFor(w).map(s => s.id)]));
+  check("men and boys are offered only men's styles, women and girls only women's", JSON.stringify(forWho) === JSON.stringify({ man: ["top_knot_tail", "thinning_locks"], woman: ["long_side_braid", "buns_braids"], boy: ["top_knot_tail"], girl: ["long_side_braid", "buns_braids"] }), JSON.stringify(forWho));
+  const refused = [["top_knot_tail", "girl"], ["long_side_braid", "man"], ["buns_braids", "boy"], ["thinning_locks", "woman"]].map(([id, w]) => { try { M.make(head("H01"), id, LM, w); return id + " grown on a " + w; } catch (e) { return null; } }).filter(Boolean);
+  check("the maker refuses a style that is not for the figure (a girl's buns on a man, a man's top knot on a girl)", !refused.length, refused.join("; ") || "all refused");
+  let noWho = false; try { M.make(head("H01"), "top_knot_tail", LM); } catch (e) { noWho = /Say who this is/.test(e.message); }
+  check("the maker asks who the figure is before growing hair", noWho);
+  // a beard asked for on anyone but a man is never grown (the recipe's beard switched off), whatever the style says
+  const st = JSON.parse(JSON.stringify(M.styleById("long_side_braid"))); st.recipe.beard.on = true;
+  const r = M.make(head("H02"), st, LM, "woman"), beardBits = Object.keys(r.counts).filter(k => /beard|mous|lip_top/.test(k));
+  check("women and children never get a beard, even when a style asks for one", !r.beard && !beardBits.length, beardBits.join(", ") || "no beard");
+}
 { // the same recipe and seed give the same hair: made again, the same print
-  const s = M.styleById("long_front_braid"), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM)));
+  const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));
   check("the same style on the same head, made twice, is the same hair", again.print === prints[s.id], again.print);
 }
 done();

@@ -19,7 +19,7 @@
   const V_DEPTH = 0.0025, V_HALF = 0.009; // the soft centre-part V at the forehead edge (m)
   const GROUPS = ["crown", "front", "left", "right", "back", "beard"]; // each its own mesh in the file, for rigging
   const LOW_BAND = [0, 14, 70, 0.010]; // one layer of short cards rooted just inside the low hairline (behind the ears, the nape)
-  const DEFAULTS = { lock_spacing: 2.0, core_w: 1.8, beard_spacing: 1.8, beard_widen: 2.4, mous_n: 0, mous_widen: 1.8, beard_subdiv: 0, center_v: false, beard_seg: 4, beard_root_w: 0.7, beard_shade: 0.4, solid_shade: 1.0, beard_top_n: 72, beard_top_len: 0.038, mous_seg: 3, beard_top_in: 0.004, mous_top_n: 30, beard_rim_n: 0, beard_iso: 0.25, beard_iso_rings: 2, cap_seg: 6, beard_top_face: 0.1, fan: 0.35, lip_top_n: 26, beard_grid: true, grid_deg: 4.0, grid_mm: 5.0, grid_lip_gap: 0.0, mous_sym: true, mous_cols: 6, mous_rows: [0.15, 0.5, 0.85], mous_len: 0.013, mous_w: 0.0055, mous_arch: 0.2, mous_part: 0.0, mous_c0: 0.0, mous_fill: true, mous_wf: 1.1, beard_top_w: [0.009, 0.013], lip_top_w: [0.007, 0.009], mous_layers: [0.0006, 0.0012, 0.0018], crown_iso: false, cap_hug: false, beard_budget: 6000, cap_density: 0.3, top_lock_el: null, sideburn_w: 0.016, sideburn_top: 0.035, bun_core_r: 0.82, bun_shade: 0.55, bun_every: 2, bun_seg: 8, bun_widen: 1.3, cap_widen: 1.6, cap_root_w: 0.3, cap_top_max: 0.034, tube_n: 28, cap_root_back: 0.0, braid_tip: 0.03, tail_seg: 8, tail_every: 1, tail_widen: 1.4, tail_shade: 0.55, cap_low_band: null, cap_low_ext: 0.006, bun_hug: 0.0, bun_cross: 0, tail_clumps: 3, tail_tuck: true, mous_reach: false, cap_side_k: 1.0 };
+  const DEFAULTS = { lock_spacing: 2.0, core_w: 1.8, beard_spacing: 1.8, beard_widen: 2.4, mous_n: 0, mous_widen: 1.8, beard_subdiv: 0, center_v: false, beard_seg: 4, beard_root_w: 0.7, beard_shade: 0.4, solid_shade: 1.0, beard_top_n: 72, beard_top_len: 0.038, mous_seg: 3, beard_top_in: 0.004, mous_top_n: 30, beard_rim_n: 0, beard_iso: 0.25, beard_iso_rings: 2, cap_seg: 6, beard_top_face: 0.1, fan: 0.35, lip_top_n: 26, beard_grid: true, grid_deg: 4.0, grid_mm: 5.0, grid_lip_gap: 0.0, mous_sym: true, mous_cols: 6, mous_rows: [0.15, 0.5, 0.85], mous_len: 0.013, mous_w: 0.0055, mous_arch: 0.2, mous_part: 0.0, mous_c0: 0.0, mous_fill: true, mous_wf: 1.1, beard_top_w: [0.009, 0.013], lip_top_w: [0.007, 0.009], mous_layers: [0.0006, 0.0012, 0.0018], crown_iso: false, cap_hug: false, beard_budget: 6000, cap_density: 0.3, top_lock_el: null, sideburn_w: 0.016, sideburn_top: 0.035, bun_core_r: 0.82, bun_shade: 0.55, bun_every: 2, bun_seg: 8, bun_widen: 1.3, cap_widen: 1.6, cap_root_w: 0.3, cap_top_max: 0.034, tube_n: 28, cap_root_back: 0.0, braid_tip: 0.03, tail_seg: 8, tail_every: 1, tail_widen: 1.4, tail_shade: 0.55, cap_low_band: null, cap_low_ext: 0.006, bun_hug: 0.0, bun_cross: 0, tail_clumps: 3, tail_tuck: true, mous_reach: false, cap_side_k: 1.0, braid_over: 1 };
   const TIED_TOP = { cap_density: 0.56, cap_widen: 2.2, cap_root_w: 0.8, cap_hug: 0.004, cap_top_max: 0.006, crown_iso: true };
   // (name, applies to, settings, what it fixes); later rules win where two set the same setting
   const RULES = [
@@ -157,6 +157,49 @@
   }
 
   // ---------- the cards and solid pieces from the paths ----------
+  // a braid lies on top of the loose hair all the way down (Joel, 4 Dec 2026: "the braid should sit atop the loose hair
+  // all the way down, or at least cause the hair below it to part"): every lock that passes over a braid is parted
+  // sideways round it, so the braid shows on top along its whole length; the braid itself keeps its shape. Returns a
+  // new list; nothing else changes and no random number is drawn.
+  const BRAID_R = 0.0095, BRAID_CLEAR = 0.0015;
+  function braidOver(X, rec) {
+    const H = X.H, s = X.s, mids = [];
+    let last = "";
+    for (const r of rec) { if (r.kind === "braid_tube" && last !== "braid_tube" && r.P.length > 6) mids.push({ P: r.P, Nn: H.skinNormals(r.P) }); last = r.kind; }
+    if (!mids.length) return rec;
+    const sub3 = (a, i, b) => [a[i * 3] - b[0], a[i * 3 + 1] - b[1], a[i * 3 + 2] - b[2]];
+    const part = r => {
+      if (r.kind !== "locks" && r.kind !== "locks_in") return r;
+      const P = Float64Array.from(r.P), n = P.length / 3, D = new Float64Array(n * 3), A = new Float64Array(n), hits = []; let moved = false;
+      for (const { P: M, Nn } of mids) {
+        const m = M.length / 3;
+        for (let i = 0; i < n; i++) {
+          let bi = 0, bd = Infinity; for (let j = 0; j < m; j++) { const dd = (P[i * 3] - M[j * 3]) ** 2 + (P[i * 3 + 1] - M[j * 3 + 1]) ** 2 + (P[i * 3 + 2] - M[j * 3 + 2]) ** 2; if (dd < bd) { bd = dd; bi = j; } }
+          const b = [M[bi * 3], M[bi * 3 + 1], M[bi * 3 + 2]], j0 = Math.max(0, bi - 1), j1 = Math.min(m - 1, bi + 1);
+          const t = N.unit(sub3(M, j1, [M[j0 * 3], M[j0 * 3 + 1], M[j0 * 3 + 2]]), 1e-12), u0 = [Nn[bi * 3], Nn[bi * 3 + 1], Nn[bi * 3 + 2]]; // out: away from the skin under the braid
+          const ut = N.dot(u0, t), u = N.unit([u0[0] - ut * t[0], u0[1] - ut * t[1], u0[2] - ut * t[2]], 1e-12), e = N.unit(N.cross(t, u), 1e-12);
+          const v = sub3(P, i, b), along = N.dot(v, t), out = N.dot(v, u), lat = N.dot(v, e), reach = BRAID_R * s + 1.2 * (r.w[i] || 0) + BRAID_CLEAR * s;
+          if ((bi === 0 && along < 0) || (bi === m - 1 && along > 0)) continue; // beyond the braid's ends
+          if (out < -BRAID_R * s || Math.abs(lat) >= reach) continue;           // under the braid already, or clear of it
+          hits.push([i, lat, reach, e]); moved = true;
+        }
+      }
+      if (!moved) return r;
+      // the whole lock goes to one side of the braid (the side most of it is on), so it never zigzags across
+      const side = Math.sign(hits.reduce((t, h) => t + h[1], 0)) || 1;
+      for (const [i, lat, reach, e] of hits) { const push = side * reach - lat; if (Math.abs(push) > A[i]) { A[i] = Math.abs(push); for (let q = 0; q < 3; q++) D[i * 3 + q] = e[q] * Math.sign(push); } }
+      // the part eases in and out along the lock (over 5 points each way), so the lock bends round the braid, not kinks
+      const W = 5, A2 = new Float64Array(n), D2 = new Float64Array(n * 3);
+      for (let i = 0; i < n; i++) for (let j = Math.max(0, i - W); j <= Math.min(n - 1, i + W); j++) {
+        const a = A[j] * (1 - Math.abs(i - j) / (W + 1)) ** 2 * (3 - 2 * (1 - Math.abs(i - j) / (W + 1)) ** 1);
+        if (a > A2[i]) { A2[i] = a; for (let q = 0; q < 3; q++) D2[i * 3 + q] = D[j * 3 + q]; }
+      }
+      for (let i = 0; i < n; i++) for (let q = 0; q < 3; q++) P[i * 3 + q] += D2[i * 3 + q] * A2[i];
+      return Object.assign({}, r, { P });
+    };
+    let out = rec; for (let pass = 0; pass < 3; pass++) out = out.map(part); // a moved point can meet another stretch of the braid
+    return out;
+  }
   function buildCards(X, rec, rng) {
     const H = X.H, s = X.s, G = X.game, st = X.st, out = { V: [], F: [], uv: [], T: [], C: [], N: [], G: [] }, solid = [], counts = {}, info = { pieces: [], capV: [], bunCores: [], bunAxes: [], bunRim: [], tips: [], tailAxes: [], tailRoot: [] };
     let n = 0; const cnt = k => { counts[k] = (counts[k] || 0) + 1; const p = info.pieces[info.pieces.length - 1]; if (p && p[2] === null) p[2] = k; };
@@ -165,6 +208,7 @@
       info.pieces.push([n, m, null]); out.V.push(c.V); out.F.push(c.F.map(x => x + n)); out.uv.push(c.uv); out.T.push(c.T); out.C.push(fillN(m * 3, shade)); out.N.push(Nn || fromCentre(H, c.V, 1e-12)); n += m;
     };
     const shadeOf = base => base * (1 + 0.08 * rng.standardNormal());
+    if (G.braid_over && BRK !== "braidunder") rec = braidOver(X, rec);
     for (const r of rec) {
       let { kind, P, w, lift } = r;
       if (kind === "beard_shell") { // the beard's root layer: solid, in hair colour, bound with the face
@@ -522,7 +566,7 @@
     return res;
   }
 
-  const api = { GROUPS, DEFAULTS, RULES, gameOf, context, build, buildCards, crownShell, card, strandAtlas, atlas, topCover, templeHeight, frontFill, headTris, HEAD_BUDGET };
+  const api = { braidOver, BRAID_R, GROUPS, DEFAULTS, RULES, gameOf, context, build, buildCards, crownShell, card, strandAtlas, atlas, topCover, templeHeight, frontFill, headTris, HEAD_BUDGET };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberCards = api;
 })(typeof window !== "undefined" ? window : null);

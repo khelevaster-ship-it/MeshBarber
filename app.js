@@ -30,7 +30,7 @@
     figure: null,          // { name, bytes, report, object }
     unit: 1, orbit: { target: new THREE.Vector3(0, 0.9, 0), az: 0, el: 0.1, dist: 3.2 }, home: null, zoomMax: 12,
     step: "full", showScalp: true, showMarks: true, readMs: 0,
-    style: "", hair: null,  // the built-in style shown ("" for none) and what the maker made: { id, ms, headTris, meshes }
+    style: "", hair: null, who: "",  // the built-in style shown ("" for none) and what the maker made: { id, ms, headTris, meshes }
   };
   window.__meshbarber = S; // for the checks
 
@@ -69,7 +69,7 @@
 
   /* ---------- opening a figure ---------- */
   function rules() { return window.MeshBarberSkeleton; }
-  async function openFigure(file) {
+  async function openFigure(file, who) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     showLoading("Reading " + file.name + "…");
     await new Promise(r => setTimeout(r, 20));
@@ -77,6 +77,8 @@
     S.readMs = performance.now() - t0;
     clearFigure();
     S.figure = { name: file.name, bytes, report, object: null };
+    S.who = MK.WHO.includes(who) ? who : ""; // who this is: said by the user (the test model is a man), never guessed
+    if (S.style && !(S.who && MK.fits(MK.styleById(S.style), S.who))) S.style = "";
     $("modelInfo").textContent = file.name;
     try {
       const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej));
@@ -167,12 +169,22 @@
   const MK = window.MeshBarberMaker;
   function showStyles() {
     const r = S.figure && S.figure.report, card = $("hairCard"); card.hidden = !(r && r.ok); if (card.hidden) return;
-    const box = $("styles");
-    if (!box.children.length) {
-      box.innerHTML = [["", "None"]].concat(MK.STYLES.map(st => [st.id, st.name])).map(([id, nm]) => '<button data-style="' + id + '" aria-pressed="false">' + esc(nm) + "</button>").join("");
-      for (const b of box.children) b.addEventListener("click", () => pickStyle(b.dataset.style));
+    const wb = $("who");
+    if (!wb.children.length) {
+      wb.innerHTML = MK.WHO.map(w => '<button data-who="' + w + '" aria-pressed="false">' + MK.WHO_NAMES[w] + "</button>").join("");
+      for (const b of wb.children) b.addEventListener("click", () => setWho(b.dataset.who));
     }
-    for (const b of box.children) { const on = b.dataset.style === S.style; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    for (const b of wb.children) { const on = b.dataset.who === S.who; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    // only the styles for this person: men never get women's styles nor women men's (the owner's rule)
+    const box = $("styles"), list = S.who ? MK.stylesFor(S.who) : [];
+    box.innerHTML = S.who ? [["", "None"]].concat(list.map(st => [st.id, st.name])).map(([id, nm]) => '<button data-style="' + id + '" aria-pressed="false">' + esc(nm) + "</button>").join("") : "";
+    for (const b of box.children) { b.addEventListener("click", () => pickStyle(b.dataset.style)); const on = b.dataset.style === S.style; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    $("whoAsk").hidden = !!S.who;
+  }
+  async function setWho(w) {
+    if (!MK.WHO.includes(w)) return; S.who = w;
+    if (S.style && !MK.fits(MK.styleById(S.style), w)) { S.style = ""; clearHair(); showHairInfo(); drawHead(); }
+    showStyles(); remember();
   }
   function clearHair() {
     while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
@@ -206,7 +218,7 @@
     clearHair(); const r = S.figure && S.figure.report; if (!id || !r || !r.ok) { showHairInfo(); drawHead(); return null; }
     const st = MK.styleById(id); showLoading("Growing " + st.name.toLowerCase() + "…"); await new Promise(res => setTimeout(res, 30));
     try {
-      const res = MK.make(r.head.V, st, HeadCore.LM), g = hairMeshes(res, r.head); hairRoot.add(g);
+      const res = MK.make(r.head.V, st, HeadCore.LM, S.who), g = hairMeshes(res, r.head); hairRoot.add(g);
       S.hair = { id, ms: res.ms, headTris: res.headTris, meshes: g.children.length, log: res.log.slice(), fit: res.fit, res };
     } catch (e) { toast("The hair could not be made on this head: " + ((e && e.message) || e), 6000); }
     hideLoading(); showHairInfo(); drawHead(); kick(600); return S.hair;
@@ -226,7 +238,7 @@
     const h = S.hair, el = $("hairInfo");
     el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
   }
-  async function pickStyle(id) { S.style = id; showStyles(); await makeHair(id); remember(); return S.hair; }
+  async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; S.style = id; showStyles(); await makeHair(id); remember(); return S.hair; }
 
   /* ---------- kept in this browser: the figure, the hairline step and the style ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshbarber", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
@@ -236,7 +248,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, who: S.who, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -245,7 +257,7 @@
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
     if (w.step) S.step = w.step; S.style = w.style || "";
-    await openFigure(new File([w.figure.bytes], w.figure.name));
+    await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
   recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
@@ -358,7 +370,7 @@
     try {
       if (!(window.MeshBarberTestModel && window.MeshBarberTestModel["tobb_dressed.glb"])) await testScript("test_model/tobb_dressed.js");
       const b = atob(window.MeshBarberTestModel["tobb_dressed.glb"]), u8 = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u8[i] = b.charCodeAt(i);
-      return await openFigure(new File([u8], "tobb_dressed.glb"));
+      return await openFigure(new File([u8], "tobb_dressed.glb"), "man"); // Tobb is a man
     } catch (e) { hideLoading(); toast((e && e.message) || "The test model could not be loaded.", 6000); return null; }
   }
   $("emptyTest").addEventListener("click", loadTestModel);
