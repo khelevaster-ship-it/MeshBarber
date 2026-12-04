@@ -1,0 +1,59 @@
+# MeshBarber v1 build plan
+
+4 Dec 2026. MeshBarber is the fourth tool in the set (MeshShears cuts, MeshTailor dresses, MeshGrip puts things in
+hands). It grows hair and beards on a figure's head, tied to the head so they follow it, and writes them into the
+figure's file for a game engine.
+
+## 1. Summary for the owner
+
+**Where it comes from.** The hair maker already exists, but only offline: it made the approved hair for the game's
+cast (four styles, every fix built into the maker as a rule, each with a check, 80 of 80 heads passing). MeshBarber
+rebuilds that maker to run in the browser, the way the other three tools run, and puts a page round it.
+
+**What v1 does.** You open a dressed figure from MeshTailor. MeshBarber finds the head and its scalp. You pick a
+style and a hairline; the hair grows as solid, painted clumps (locks, buns, braids, tails), shaped to that head, with
+beards and moustaches. You can change length, volume, parting and colour, and re-roll one area. Export writes the hair
+into the figure's file on the head bone (with a few small bones for tails and braids to swing), and nothing already in
+the file is changed.
+
+**What it is not.** Not strand hair, and not hair cards with a picture of strands: solid clumps read at a distance,
+suit a painted look and need no picture per style. Not every skeleton yet: v1 works on MakeHuman bodies on the game
+skeleton (what MeshTailor makes); other skeletons come after v1, as in MeshGrip.
+
+**Your part.** You judge a sheet at the end of each stage. Nothing goes live without your word.
+
+## 2. The stages
+
+| Stage | Makes | You judge |
+|---|---|---|
+| 1. Open a figure, find the head (done) | The page; reads the figure from its own bytes; finds MakeHuman's head and the game skeleton's head bone; lights the scalp for the four hairline steps (Full, High, Receded, Horseshoe) and the head's named points; refuses what it cannot use, with the repair | Nothing to look at yet beyond the lit scalp |
+| 2. Hair on the head | The offline maker in the browser: the scalp layer, locks, buns, braids, tails; four built-in styles from the approved cast work under plain names (Long and loose with a front braid; Two buns and braids; Top knot and tail; Thinning with long locks); plain colour. Compared side by side with the approved offline hair on the same head; the same checks (scalp covered from every side, hair outside the skin, the triangle budget of 12,000) | One sheet: each style in the browser beside its approved offline version |
+| 3. Beards | The approved beard and moustache (grid layer, lying face cards, lip band, the moustache joined in the middle); 6,000 triangles | A sheet of beards |
+| 4. Every head | The maker's fitting rules (measure and adjust per head, the same seed each try) and the 20-head sweep: the cast, the band, a small girl, an elder, a two-year-old, the widest and narrowest skulls, the biggest ears and head | Sheet of the sweep with its table |
+| 5. Export | The hair into the figure's file on the head bone, up to 16 small bones of its own for tails, braids and beards; the body's 121 bones untouched; a hair-only file too. Blender round trip checked | A figure opened in Blender |
+| 6. Swing | The approved spring movement (gravity toward the figure's down) as a preview in the page, with the chains: long hair at the back, braids, the tail, the beard | A short reel |
+| 7. Your own styles | Length, volume, parting, colour, re-roll one area; save and open a style file (a short recipe) | Trying it |
+| 8. Release | The failure sweep, README and pictures, links with the other three tools; the page goes live on your word | The page |
+
+After v1, in order: Mixamo, AccuRIG and VRM skeletons (as MeshGrip); headwear (bands, cords, head cloths) from the hair
+plan's stage 5; hair labels ("Hair", "Beard") in the shared label list, so a cut Meshy hair piece can be swapped for
+generated hair.
+
+## 3. Rules carried over from the hair work
+
+- Every fix is a rule of the maker with its own check, never a setting for one character. A new style reuses the
+  settings of the nearest approved one.
+- The same recipe and seed always give the same hair.
+- Gravity is the figure's down, read from the file, never a fixed axis.
+- The body's points, weights, bones and pictures are copied through, never rewritten.
+- The public tool holds our own code only: no third-party hair, no game names in the code (the built-in styles have
+  plain names).
+- Every check is proven by breaking its feature on purpose (`MESHBARBER_BREAK=<name>`); `node test/prove.js` must say
+  "all checks pass and every break is caught".
+
+## 4. What stage 1 found
+
+- Tobb's head, read from his MeshTailor file, is the offline maker's test head H01 point for point (within 0.001 mm),
+  so the offline maker's numbers carry over to the browser without change.
+- The front is read from the head (nape to brow), so a figure exported facing +X (MeshTailor's switch) works the same.
+- Up is the file's up (glTF's +y), not the head's tilt, so hair hangs down whatever way the head leans.

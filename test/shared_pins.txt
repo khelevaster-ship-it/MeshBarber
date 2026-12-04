@@ -1,0 +1,9 @@
+# sha256  file  home repo (tools/sync_shared.py writes this)
+06059a822bb7a3cbe36918a2b54d6f01af2202e38590d9692265afcf50349197  style.css  MeshTailor
+75ddb364f221ee17a852b47d7c155145828985d765ff89ea47ecb2004362d727  pin_notes.js  MeshTailor
+d12bd536e27e39a773d7dc7adb1a1167d24002293e97ac81c995fb00cf8d4d5a  coi-serviceworker.js  MeshTailor
+6a2204b06c9ecbcf8a2840165105621c6b0b870134277c90a7ed79e16a76059a  skeleton_rules.json  MeshTailor
+5f3688692cc74f7931e2ea4de5e4986dc7a78c205eb82fbcd063f870946c2ec6  SKELETON.md  MeshTailor
+9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2  vendor/three.min.js  MeshTailor
+5c15967ba830918a9caea6338712c994c354bccd4edc4569bde411c3ec06a3e6  vendor/GLTFLoader.js  MeshTailor
+ec5dee0d02b313bca41f805650e9aff7dcfc8f3a6c20cf9937a12f6871c92547  labels.js  MeshTailor

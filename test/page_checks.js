@@ -1,0 +1,108 @@
+// Page checks (Chromium through Playwright, the page opened from disk): open a figure, the card, the lit scalp for each
+// hairline step, the head's points, the refusals, the view controls with pin notes on, kept in the browser, and the
+// phone layout.   node test/page_checks.js
+// MESHBARBER_BREAK=<name> copies the page with one feature broken on purpose; each must fail a check.
+"use strict";
+const fs = require("fs"), path = require("path"), os = require("os");
+const F = require("./fixtures.js"), { check, done } = require("./check.js");
+const BREAKS = {
+  scalplight: "the scalp is not lit", stepclick: "the hairline buttons do nothing", refusal: "a refusal is shown as a pass",
+  marks: "the head's points are not shown", testmodel: "Load the test model points at a missing file",
+  pinsteal: "pin notes take every button, so right drag no longer turns", viewkeys: "R no longer goes back to the head",
+  headview: "the view opens on the whole figure, not the head", phonewide: "the panel too wide for a phone", remember: "nothing is kept in the browser",
+};
+module.exports = { BREAKS };
+if (require.main !== module) return;
+const B = process.env.MESHBARBER_BREAK || "", DIR = path.join(__dirname, "..");
+const EDITS = {
+  scalplight: ["app.js", "if (S.showScalp) {", "if (false) {"],
+  stepclick: ["app.js", "addEventListener(\"click\", () => setStep(s));", "addEventListener(\"click\", () => {});"],
+  refusal: ["app.js", "v.className = \"verdict no\";", "v.className = \"verdict ok\";"],
+  marks: ["app.js", "if (S.showMarks) {", "if (false) {"],
+  testmodel: ["app.js", "await testScript(\"test_model/tobb_dressed.js\")", "await testScript(\"test_model/missing.js\")"],
+  pinsteal: ["app.js", "    if (e.pointerType === \"touch\" && pointers.size === 2) { drag = { kind: \"two\" }; return; }\n", "    if (pinNotes && pinNotes.active()) { pinNotes.tryDrop(e.clientX, e.clientY); drag = { kind: \"none\" }; return; }\n    if (e.pointerType === \"touch\" && pointers.size === 2) { drag = { kind: \"two\" }; return; }\n"],
+  viewkeys: ["app.js", "if (k === \"r\" || k === \"R\") { setView(\"reset\"); return; }", ""],
+  headview: ["app.js", "if (r && r.ok) { // the head", "if (false) { // the head"],
+  phonewide: ["index.html", "/* what this tool adds to the shared look */", "#panel { min-width: 640px; }"],
+  remember: ["app.js", "if (S.noRemember) return;", "return;"],
+};
+// the page in a temporary folder, with the break's edit made there (the real files are never touched)
+function copyPage() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshbarber-"));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const d of ["vendor", "test_model", "head"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
+  if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
+  return tmp;
+}
+(async () => {
+  const { chromium } = require("playwright");
+  const tmp = copyPage(), url = "file://" + path.join(tmp, "index.html");
+  const files = {}; for (const n of ["mixamo", "shuffled", "noskin"]) { files[n] = path.join(tmp, n + ".glb"); fs.writeFileSync(files[n], F.broken[n](F.BOY)); }
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const errors = []; page.on("pageerror", e => errors.push(e.message));
+    await page.goto(url); await page.evaluate(() => localStorage.setItem("meshbarber:guide", "1"));
+    check("the page opens with the drop card", await page.isVisible("#empty h1"), await page.textContent("#empty h1"));
+    await page.click("#emptyTest"); await page.waitForFunction(() => (window.__meshbarber.figure && window.__meshbarber.figure.done) || document.querySelector("#toast:not([hidden])"), null, { timeout: 60000 });
+    const v = await page.textContent("#verdict");
+    check("Load the test model opens Tobb and the card says: the game skeleton and MakeHuman's head", /The game skeleton \(121 bones\), and MakeHuman's head: 22\.3 cm chin to crown\./.test(v), v.slice(0, 90));
+    // the view opens on the head: the crown and chin both on screen and the head a good part of its height
+    const hv = await page.evaluate(() => { const S = window.__meshbarber, a = window.__meshbarberApi, W = S.figure.report.head.world, P = HeadCore.LM.points, at = i => a.screenOf(new THREE.Vector3(W[i * 3], W[i * 3 + 1], W[i * 3 + 2])), r = document.getElementById("view").getBoundingClientRect(), c = at(P.crown), ch = at(P.chin); return { c, ch, h: r.height, top: r.top, bottom: r.bottom }; });
+    check("the view opens on the head (crown and chin on screen, the face over a third of the view's height)", hv.c.y > hv.top && hv.ch.y < hv.bottom && (hv.ch.y - hv.c.y) / hv.h > 0.33, ((hv.ch.y - hv.c.y) / hv.h * 100).toFixed(0) + "% of the height");
+    const tris = {};
+    for (const s of ["full", "high", "receded", "horseshoe"]) { await page.click("#step-" + s); await page.waitForTimeout(50); tris[s] = await page.evaluate(() => ({ n: window.__meshbarber.scalpTris || 0, step: window.__meshbarber.step, info: document.getElementById("stepInfo").textContent })); }
+    check("the scalp lights up for the Full hairline", tris.full.n > 300 && /Full hairline: 322 scalp points/.test(tris.full.info), tris.full.n + " triangles; " + tris.full.info);
+    check("each hairline button lights a smaller scalp (Full, High, Receded, Horseshoe) and the card says which", tris.horseshoe.step === "horseshoe" && tris.full.n > tris.high.n && tris.high.n > tris.receded.n && tris.receded.n > tris.horseshoe.n && /Horseshoe hairline/.test(tris.horseshoe.info), JSON.stringify(Object.fromEntries(Object.entries(tris).map(([k, x]) => [k, x.n]))));
+    await page.click("#step-full"); await page.waitForTimeout(50);
+    const mk = await page.evaluate(() => window.__meshbarber.markCount || 0);
+    check("the head's points are shown: brow, crown, nape, chin, front hairline and both ears", mk === 7, mk + " points");
+    await page.screenshot({ path: path.join(tmp, "view.png") });
+    // kept in this browser
+    await page.click("#step-receded"); await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
+    const canResume = await page.isVisible("#resume");
+    if (canResume) await page.click("#resume"); else await page.click("#emptyTest"); // without it, the test model again for the checks below
+    await page.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done, null, { timeout: 60000 });
+    check("kept in this browser: after a reload, Continue brings back the figure and its hairline", canResume && await page.evaluate(() => window.__meshbarber.step === "receded" && !!window.__meshbarber.figure.report.ok));
+    // view controls (MeshTailor's), with Pin a note on as well
+    const az0 = await page.evaluate(() => window.__meshbarber.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };
+    await rightDrag(); const az1 = await page.evaluate(() => window.__meshbarber.orbit.az);
+    check("right drag turns the view", Math.abs(az1 - az0) > 0.3, (az1 - az0).toFixed(2));
+    const d0 = await page.evaluate(() => window.__meshbarber.orbit.dist); await page.mouse.move(box.x, box.y); await page.mouse.wheel(0, 400); await page.waitForTimeout(100);
+    const d1 = await page.evaluate(() => window.__meshbarber.orbit.dist);
+    check("the wheel zooms", Math.abs(d1 - d0) > 0.01, d0.toFixed(2) + " → " + d1.toFixed(2));
+    await page.focus("#view"); await page.keyboard.press("r"); const back = await page.evaluate(() => { const S = window.__meshbarber; return Math.abs(S.orbit.az - S.home.az) + Math.abs(S.orbit.dist - S.home.dist); });
+    check("R goes back to the head", back < 1e-9, back.toFixed(4));
+    await page.keyboard.press("f"); const whole = await page.evaluate(() => window.__meshbarber.orbit.dist / window.__meshbarber.home.dist);
+    check("F shows the whole figure", whole > 3, whole.toFixed(1) + " times further"); await page.keyboard.press("r");
+    await page.click("#pinNoteToggle"); const azp = await page.evaluate(() => window.__meshbarber.orbit.az); await rightDrag();
+    check("with Pin a note on, right drag still turns the view", Math.abs((await page.evaluate(() => window.__meshbarber.orbit.az)) - azp) > 0.3);
+    await page.keyboard.press("r"); await page.mouse.click(box.x, box.y); await page.waitForTimeout(100);
+    const pins = await page.evaluate(() => (window.__meshbarberApi.pinNotes().get() || { pins: [] }).pins.length);
+    check("with Pin a note on, a left click on the figure drops a pin", pins === 1, pins + " pins");
+    await page.click("#pinNoteToggle");
+    // refusals
+    for (const [n, re, what] of [["mixamo", /Mixamo[\s\S]*MeshTailor/, "a Mixamo figure is refused on the card, with the repair"],
+      ["shuffled", /not in MakeHuman's order[\s\S]*New body/, "a body not in MakeHuman's order is refused on the card, with the repair"],
+      ["noskin", /Export with the body's bones/, "a figure with no bones is refused, naming the MeshTailor setting"]]) {
+      await page.setInputFiles("#modelInput", files[n]); await page.waitForFunction(nm => window.__meshbarber.figure && window.__meshbarber.figure.done && window.__meshbarber.figure.name === nm + ".glb", n);
+      const vr = await page.$eval("#verdict", e => ({ cls: e.className, t: e.textContent })), lit = await page.evaluate(() => window.__meshbarber.scalpTris || 0), hid = await page.$eval("#stepCard", e => e.hidden);
+      check(what + "; nothing is lit", /no/.test(vr.cls) && re.test(vr.t) && hid && !lit, vr.t.slice(0, 100));
+    }
+    check("no script errors", !errors.length, errors.join(" | "));
+    if (!B) fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_scalp.png"));
+    // the phone
+    const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    await phone.goto(url); await phone.evaluate(() => localStorage.removeItem("meshbarber:guide"));
+    await phone.click("#emptyTest"); await phone.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done, null, { timeout: 60000 });
+    const wide = await phone.evaluate(() => Math.max(document.documentElement.scrollWidth, ...[...document.querySelectorAll("#panel, #panel .card, #bar")].map(e => e.getBoundingClientRect().right), window.innerWidth) - 390);
+    check("on a phone nothing reaches past the screen's edge (no sideways scrolling)", wide <= 1, Math.round(wide) + " px too wide");
+    const g = await phone.$eval("#guide", e => { const r = e.getBoundingClientRect(); return { shown: !e.hidden, fits: r.left >= 0 && r.right <= window.innerWidth + 1 }; });
+    check("on a phone How it works opens once and fits the screen", g.shown && g.fits, JSON.stringify(g));
+  } finally { await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
+  { const rules = JSON.parse(fs.readFileSync(path.join(DIR, "skeleton_rules.json"), "utf8")), w = {}; new Function("window", fs.readFileSync(path.join(DIR, "skeleton_names.js"), "utf8"))(w);
+    const same = w.MeshBarberSkeleton.bones.length === rules.bones.length && rules.bones.every((b, i) => { const c = w.MeshBarberSkeleton.bones[i]; return c.name === b.name && c.parent === b.parent && c.kind === b.kind; });
+    check("the page's bone list (skeleton_names.js) is skeleton_rules.json's 121 bones", same); }
+  done();
+})().catch(e => { console.log("FAIL the page checks stopped: " + e.message.split("\n")[0]); process.exit(1); });

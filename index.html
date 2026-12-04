@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MeshBarber</title>
+<meta name="description" content="Grow hair and beards on a 3D character's head, tied to the head so they follow it. In your browser, nothing uploaded.">
+<meta property="og:title" content="MeshBarber: hair and beards for a 3D character">
+<meta property="og:description" content="Grow hair and beards on a 3D character's head, tied to the head so they follow it. In your browser, nothing uploaded.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+/* what this tool adds to the shared look */
+.nomodel #panel > #pinNotes { opacity: .5; }
+.verdict { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); margin-top: 6px; }
+.verdict b { display: block; font-weight: 600; }
+.verdict.ok { border-color: color-mix(in srgb, #2f9e44 55%, var(--line)); background: color-mix(in srgb, #2f9e44 10%, transparent); }
+.verdict.no { border-color: color-mix(in srgb, #e03131 55%, var(--line)); background: color-mix(in srgb, #e03131 9%, transparent); }
+.verdict .repair { margin-top: 4px; }
+.fingerkey { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.fingerkey span::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; background: var(--c); vertical-align: -1px; border: 1px solid var(--line); }
+#steps .on { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+#steps { flex-wrap: wrap; }
+.soon { font-size: 12px; color: var(--muted); margin-top: 6px; }
+</style>
+<script src="coi-serviceworker.js"></script>
+</head>
+<body>
+<div id="app" class="nomodel">
+  <header id="bar">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20c0-6 1-9 3-11M10 21c0-5 .5-8 2-10M14 21c0-5-.5-8-2-10M18 20c0-6-1-9-3-11M5 12a7 7 0 0 1 14 0"/></svg><span>MeshBarber</span></div>
+    <a class="sister" href="https://khelevaster-ship-it.github.io/Meshshears/" target="_blank" rel="noopener" title="Step one: cut a fused model into separate pieces with MeshShears">Cut: MeshShears ↗</a>
+    <a class="sister" href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener" title="Step two: dress a body with the pieces and export dressed.glb with MeshTailor">Dress: MeshTailor ↗</a>
+    <div class="figpick">
+      <button id="openModel" class="ghost" title="Open a dressed figure (.glb from MeshTailor), or drop it on the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Open a figure</span></button>
+      <span id="modelInfo" class="sub"></span>
+    </div>
+    <div class="barright">
+      <button id="theme" class="icon" title="Light or dark look" aria-label="Look: follows your system"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18"/></svg></button>
+      <div class="menuwrap">
+        <button id="fileMenuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">File<svg viewBox="0 0 24 24" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div id="fileMenu" class="menu" role="menu" hidden>
+          <button id="loadTestModel" role="menuitem" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
+          <hr>
+          <button id="showGuide" role="menuitem">How it works</button>
+        </div>
+      </div>
+    </div>
+    <input id="modelInput" type="file" multiple accept=".glb" hidden>
+  </header>
+  <div id="stage">
+    <canvas id="view" tabindex="0" aria-label="The figure's head. Right drag to turn, wheel to zoom."></canvas>
+    <div id="help"></div>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <div id="loading" hidden>Loading…</div>
+    <div id="empty">
+      <div class="emptycard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        <h1>Drop a dressed figure here</h1>
+        <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>: a MakeHuman body on the game skeleton.</p>
+        <button id="emptyOpen" class="primary">Choose a file</button>
+        <button id="emptyTest" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
+        <button id="resume" hidden>Continue where you left off</button>
+        <p class="sub">Your models stay on your computer. Nothing is uploaded.</p>
+      </div>
+    </div>
+    <div id="dropzone" hidden><div>Drop to open</div></div>
+    <div id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
+      <button id="guideX" aria-label="Close" title="Close">✕</button>
+      <h2 id="guideTitle">How it works</h2>
+      <ol>
+        <li><b>Open a dressed figure</b>: the dressed.glb you export from MeshTailor, on a MakeHuman body (or one made with New body). MeshBarber checks it has the game skeleton and finds the head: the brow, crown, nape, chin and ears.</li>
+        <li><b>The scalp lights up</b> for the hairline you pick: Full, High, Receded or Horseshoe (thinning on top). Hair will grow only inside it.</li>
+        <li>If hair cannot go on the figure, the card says why and how to fix it in MeshTailor.</li>
+        <li><b>Coming next</b>: the hair itself (stage 2), solid clumps of locks, buns, braids and tails, tied to the head so they follow it; then beards, every head shape, the export for game engines, swinging hair and your own styles.</li>
+      </ol>
+      <button id="guideOk" class="primary">Got it</button>
+    </div>
+  </div>
+  <aside id="panel" aria-label="Hair tools">
+    <section class="card" id="figureCard">
+      <h2>Figure</h2>
+      <div id="verdict" class="sub">Open a figure to begin.</div>
+      <label class="switch" style="margin-top:8px"><input id="showMarks" type="checkbox" checked> Show the head's points</label>
+      <div id="markKey" class="fingerkey" hidden></div>
+    </section>
+    <section class="card" id="stepCard" hidden>
+      <h2>Hairline</h2>
+      <div class="row" id="steps" role="group" aria-label="Hairline"><button id="step-full" class="on" aria-pressed="true" title="A full head of hair">Full</button><button id="step-high" aria-pressed="false" title="A higher forehead">High</button><button id="step-receded" aria-pressed="false" title="Receded at the temples">Receded</button><button id="step-horseshoe" aria-pressed="false" title="Bald on top, hair round the sides and back">Horseshoe</button></div>
+      <div id="stepInfo" class="sub" style="margin-top:6px"></div>
+      <label class="switch" style="margin-top:8px"><input id="showScalp" type="checkbox" checked> Light up the scalp</label>
+      <div class="soon">The hair itself comes in stage 2.</div>
+    </section>
+    <details class="card" id="pinNotes" open></details>
+    <details class="card" id="displayOpts">
+      <summary>Display</summary>
+      <label class="switch"><input id="showFigure" type="checkbox" checked> Show the figure</label>
+      <div id="speedNote" class="sub"></div>
+    </details>
+  </aside>
+</div>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/GLTFLoader.js"></script>
+<script src="glb_core.js"></script>
+<script src="head/landmarks.js"></script>
+<script src="head_core.js"></script>
+<script src="skeleton_names.js"></script>
+<script src="pin_notes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
