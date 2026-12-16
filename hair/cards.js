@@ -19,7 +19,7 @@
   const V_DEPTH = 0.0025, V_HALF = 0.009; // the soft centre-part V at the forehead edge (m)
   const GROUPS = ["crown", "front", "left", "right", "back", "beard"]; // each its own mesh in the file, for rigging
   const LOW_BAND = [0, 14, 70, 0.010]; // one layer of short cards rooted just inside the low hairline (behind the ears, the nape)
-  const DEFAULTS = { lock_spacing: 2.0, core_w: 1.8, beard_spacing: 1.8, beard_widen: 2.4, mous_n: 0, mous_widen: 1.8, beard_subdiv: 0, center_v: false, beard_seg: 4, beard_root_w: 0.7, beard_shade: 0.4, solid_shade: 1.0, beard_top_n: 72, beard_top_len: 0.038, mous_seg: 3, beard_top_in: 0.004, mous_top_n: 30, beard_rim_n: 0, beard_iso: 0.25, beard_iso_rings: 2, cap_seg: 6, beard_top_face: 0.1, fan: 0.35, lip_top_n: 26, beard_grid: true, grid_deg: 4.0, grid_mm: 5.0, grid_lip_gap: 0.0, mous_sym: true, mous_cols: 6, mous_rows: [0.15, 0.5, 0.85], mous_len: 0.013, mous_w: 0.0055, mous_arch: 0.2, mous_part: 0.0, mous_c0: 0.0, mous_fill: true, mous_wf: 1.1, beard_top_w: [0.009, 0.013], lip_top_w: [0.007, 0.009], mous_layers: [0.0006, 0.0012, 0.0018], crown_iso: false, cap_hug: false, beard_budget: 6000, cap_density: 0.3, top_lock_el: null, sideburn_w: 0.016, sideburn_top: 0.035, bun_core_r: 0.82, bun_shade: 0.55, bun_every: 2, bun_seg: 8, bun_widen: 1.3, cap_widen: 1.6, cap_root_w: 0.3, cap_top_max: 0.034, tube_n: 28, cap_root_back: 0.0, braid_tip: 0.03, tail_seg: 8, tail_every: 1, tail_widen: 1.4, tail_shade: 0.55, cap_low_band: null, cap_low_ext: 0.006, bun_hug: 0.0, bun_cross: 0, tail_clumps: 3, tail_tuck: true, mous_reach: false, cap_side_k: 1.0, braid_over: 1 };
+  const DEFAULTS = { lock_spacing: 2.0, core_w: 1.8, beard_spacing: 1.8, beard_widen: 2.4, mous_n: 0, mous_widen: 1.8, beard_subdiv: 0, center_v: false, beard_seg: 4, beard_root_w: 0.7, beard_shade: 0.4, solid_shade: 1.0, beard_top_n: 72, beard_top_len: 0.038, mous_seg: 3, beard_top_in: 0.004, mous_top_n: 30, beard_rim_n: 0, beard_iso: 0.25, beard_iso_rings: 2, cap_seg: 6, beard_top_face: 0.1, fan: 0.35, lip_top_n: 26, beard_grid: true, grid_deg: 4.0, grid_mm: 5.0, grid_lip_gap: 0.0, mous_sym: true, mous_cols: 6, mous_rows: [0.15, 0.5, 0.85], mous_len: 0.013, mous_w: 0.0055, mous_arch: 0.2, mous_part: 0.0, mous_c0: 0.0, mous_fill: true, mous_wf: 1.1, beard_top_w: [0.009, 0.013], lip_top_w: [0.007, 0.009], mous_layers: [0.0006, 0.0012, 0.0018], crown_iso: false, cap_hug: false, beard_budget: 6000, cap_density: 0.3, top_lock_el: null, sideburn_w: 0.016, sideburn_top: 0.035, bun_core_r: 0.82, bun_shade: 0.55, bun_every: 2, bun_seg: 8, bun_widen: 1.3, cap_widen: 1.6, cap_root_w: 0.3, cap_top_max: 0.034, tube_n: 28, cap_root_back: 0.0, braid_tip: 0.03, tail_seg: 8, tail_every: 1, tail_widen: 1.4, tail_shade: 0.55, cap_low_band: null, cap_low_ext: 0.006, bun_hug: 0.0, bun_cross: 0, tail_clumps: 3, tail_tuck: true, mous_reach: false, cap_side_k: 1.0, braid_over: 1, tie_n: 28 };
   const TIED_TOP = { cap_density: 0.56, cap_widen: 2.2, cap_root_w: 0.8, cap_hug: 0.004, cap_top_max: 0.006, crown_iso: true };
   // (name, applies to, settings, what it fixes); later rules win where two set the same setting
   const RULES = [
@@ -308,9 +308,11 @@
         cd.F = faceOut(cd.V, cd.F, Nl); put(cd, shadeOf(0.95), Nl, sideGroup(H, N.row(Q, 0))); cnt("tail"); continue;
       }
       if (kind.endsWith("_tube")) { // a braid's plaits and the ties: solid tubes in hair colour
-        const nq = P.length > 6 ? G.tube_n : 28, Q = N.resample(P, nq); if (!Q) continue;
-        const ww = stretchTo(w, nq), [V, F] = HD.tube(Q, Q.map((x, i) => x - H.C[i % 3]), ww.map(x => x * 1.1), ww.map(x => x * 0.85), 6, false);
-        solid.push([V, F, fillN(V.length, 0.95), "front"]); cnt("braid_tube");
+        const nq = P.length > 6 ? G.tube_n : G.tie_n, Q = N.resample(P, nq); if (!Q) continue;
+        // a thin tube (a small braid's strand, a rope lock) is drawn with 4 sides, not 6: it reads the same at its size and
+        // leaves room in the budget for many of them
+        const ww = stretchTo(w, nq), thin = Math.max(...w) < 0.0032 * s && BRK !== "thinsix", [V, F] = HD.tube(Q, Q.map((x, i) => x - H.C[i % 3]), ww.map(x => x * 1.1), ww.map(x => x * 0.85), thin ? 4 : 6, false);
+        solid.push([V, F, fillN(V.length, 0.95), "front"]); cnt(kind === "rope_tube" ? "rope" : "braid_tube");
         if (P.length === 6 && G.braid_tip && BRK !== "blocktip" && P[5] < H.C[2] - 0.03 * s) { // the tie at a braid's end: loose hair below it tapers to a point
           const Te = N.unit(sub(N.row(P, 1), N.row(P, 0)), 1e-12), tq = linspace(0, 1, 8), Qt = new Float64Array(24), wmax = Math.max(...w);
           for (let i = 0; i < 8; i++) for (let q = 0; q < 3; q++) Qt[i * 3 + q] = P[3 + q] + Te[q] * (tq[i] * G.braid_tip * s);
@@ -569,6 +571,9 @@
           if (st.locks.on) { fit.lock_spacing = Math.round(SEC.ls * xn ** 0.5 * 1e4) / 1e4; did.push("lock_spacing"); }
           if (SEC.cd > 0.30 + 1e-9) { fit.cap_density = Math.round(Math.max(0.30, SEC.cd / xn) * 1e4) / 1e4; did.push("cap_density"); }
         } else if (tubesWork && game.tube_n > 16) { fit.tube_n = game.tube_n - 2; last = ["tube", head]; did.push("tube_n"); }
+        // many braids: their short ties go to 10 rings (a tie is 1 cm long), then every tube down to 10 points
+        else if (game.tie_n > 10 && BRK !== "notiefit") { fit.tie_n = 10; did.push("tie_n"); }
+        else if (game.tube_n > 10 && BRK !== "notiefit") { fit.tube_n = game.tube_n - 2; did.push("tube_n"); }
         if (did.length) { log.push(head + " head triangles: " + did.map(k => k + " " + fit[k]).join(", ")); continue; }
       }
       break;

@@ -68,7 +68,7 @@ function copyPage() {
     await page.screenshot({ path: path.join(tmp, "view.png") });
     // the hair: the built-in styles under plain names, grown on the figure's own head
     const names = await page.$$eval("#styles button", bs => bs.map(b => b.textContent)), who = await page.evaluate(() => window.__meshbarber.who);
-    check("the test model is a man, and the Hair card offers only men's styles", who === "man" && JSON.stringify(names) === JSON.stringify(["None", "Top knot and tail", "Thinning with long locks", "Rough crop", "Shoulder length, pushed back", "Tail at the nape"]), who + ": " + names.join("; "));
+    check("the test model is a man, and the Hair card offers only men's styles", who === "man" && JSON.stringify(names) === JSON.stringify(["None", "Top knot and tail", "Thinning with long locks", "Rough crop", "Shoulder length, pushed back", "Tail at the nape", "Long back braid", "Locks"]), who + ": " + names.join("; "));
     await page.click("#who button[data-who='girl']"); await page.waitForTimeout(50);
     const girl = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
     check("said to be a girl, the card offers only women's and girls' styles", JSON.stringify(girl) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids"]) /* the library's women's styles are not for girls */, girl.join("; "));

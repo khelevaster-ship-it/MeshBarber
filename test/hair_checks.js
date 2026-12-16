@@ -31,6 +31,8 @@ const BREAKS = {
   anystyle: "any style offered to anyone (a man given a girl's style)", beardanyone: "a beard grown on a woman or a child", bothsexes: "a man's style also offered to women",
   // the library (stage 4)
   nofringe: "the mop's fringe left out", fringelow: "the fringe let down past the brows", braidnogather: "the top not combed into the two braids", lockfront: "the pushed-back locks rooted at the face too",
+  noropes: "the locks' ropes left out", ropeface: "the front ropes left hanging over the face", backbraidside: "the back braid hung off to one side",
+  thinsix: "thin braids built with six sides", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
 module.exports = { BREAKS };
@@ -124,7 +126,7 @@ for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
 }
 { // who a style is for: men never get women's styles nor women men's; women and children never get beards
   const forWho = Object.fromEntries(M.WHO.map(w => [w, M.stylesFor(w).map(s => s.id)]));
-  check("men and boys are offered only men's styles, women and girls only women's", JSON.stringify(forWho) === JSON.stringify({ man: ["top_knot_tail", "thinning_locks", "rough_crop", "pushed_back", "nape_tail"], woman: ["long_side_braid", "buns_braids", "two_braids", "low_knot"], boy: ["top_knot_tail", "short_mop"], girl: ["long_side_braid", "buns_braids"] }), JSON.stringify(forWho));
+  check("men and boys are offered only men's styles, women and girls only women's", JSON.stringify(forWho) === JSON.stringify({ man: ["top_knot_tail", "thinning_locks", "rough_crop", "pushed_back", "nape_tail", "back_braid", "rope_locks"], woman: ["long_side_braid", "buns_braids", "two_braids", "low_knot", "small_braids", "rope_locks"], boy: ["top_knot_tail", "short_mop"], girl: ["long_side_braid", "buns_braids"] }), JSON.stringify(forWho));
   const refused = [["top_knot_tail", "girl"], ["long_side_braid", "man"], ["buns_braids", "boy"], ["thinning_locks", "woman"]].map(([id, w]) => { try { M.make(head("H01"), id, LM, w); return id + " grown on a " + w; } catch (e) { return null; } }).filter(Boolean);
   check("the maker refuses a style that is not for the figure (a girl's buns on a man, a man's top knot on a girl)", !refused.length, refused.join("; ") || "all refused");
   let noWho = false; try { M.make(head("H01"), "top_knot_tail", LM); } catch (e) { noWho = /Say who this is/.test(e.message); }
@@ -134,13 +136,16 @@ for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
   const r = M.make(head("H02"), st, LM, "woman"), beardBits = Object.keys(r.counts).filter(k => /beard|mous|lip_top/.test(k));
   check("women and children never get a beard, even when a style asks for one", !r.beard && !beardBits.length, beardBits.join(", ") || "no beard");
 }
-{ // every style is for one sex only (the owner's rule, 4 and 16 Dec): never a man's or boy's style also a woman's or girl's
-  const mixed = M.STYLES.filter(s => s.for.some(w => w === "man" || w === "boy") && s.for.some(w => w === "woman" || w === "girl")).map(s => s.name + " (" + s.for.join(", ") + ")");
-  check("every style is for one sex only", !mixed.length && M.STYLES.every(s => s.for.length), mixed.join("; ") || M.STYLES.length + " styles, each for one sex");
+{ // every style is for one sex only (the owner's rule, 4 and 16 Dec): never a man's or boy's style also a woman's or girl's,
+  // but for locks, the one style shared by men and women (his choice, 16 Dec)
+  const mixed = M.STYLES.filter(s => !(s.shared && s.id === "rope_locks") && s.for.some(w => w === "man" || w === "boy") && s.for.some(w => w === "woman" || w === "girl")).map(s => s.name + " (" + s.for.join(", ") + ")");
+  check("every style is for one sex only, but locks (for men and women alike)", !mixed.length && M.STYLES.every(s => s.for.length), mixed.join("; ") || M.STYLES.length + " styles, each for one sex but locks");
+  const lk = M.styleById("rope_locks");
+  check("locks are offered to men and women both", JSON.stringify(lk.for) === JSON.stringify(["man", "woman"]), lk.for.join(", "));
 }
 // the library (hair plan stage 4): each style grows on its own test head, within the budget, in time, the same twice,
 // with the pieces it is made of; the parts it brought get their own checks
-const LIB_PIECES = { rough_crop: ["cap"], pushed_back: ["cap", "locks"], nape_tail: ["bun", "tail"], two_braids: ["braid_tube", "braid_tip"], low_knot: ["bun"], short_mop: ["cap", "locks"] };
+const LIB_PIECES = { rough_crop: ["cap"], pushed_back: ["cap", "locks"], nape_tail: ["bun", "tail"], two_braids: ["braid_tube", "braid_tip"], low_knot: ["bun"], short_mop: ["cap", "locks"], back_braid: ["braid_tube", "braid_tip"], small_braids: ["braid_tube", "braid_tip"], rope_locks: ["rope"] };
 const lib = {};
 for (const s of LIBS) {
   const res = M.make(head(s.head), s, LM, s.for[0]), again = M.make(head(s.head), s, LM, s.for[0]), nm = '"' + s.name + '" (' + s.head + ", " + s.for[0] + ")"; lib[s.id] = res;
@@ -162,6 +167,21 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
 { // pushed back: no loose lock is rooted forward of the ears; the top covers there
   const r = lib.pushed_back, H = r.H, az = r.rec.filter(x => x.kind === "locks" || x.kind === "locks_in").map(x => Math.atan2(Math.abs(x.P[1] - H.C[1]), x.P[0] - H.C[0]) * 180 / Math.PI);
   check('"Shoulder length, pushed back": every lock rooted behind the ears (none at the face)', az.length > 20 && Math.min(...az) >= 95, az.length + " locks, nearest the face at " + Math.min(...az).toFixed(0) + " degrees round from the front");
+}
+{ // the long back braid hangs straight down the middle of the back (no point of it, tip included, wanders to one side)
+  const r = lib.back_braid, H = r.H; let side = 0, n = 0, behind = true;
+  r.rec.filter(x => x.kind === "braid_tube" || x.kind === "braid_tip").forEach(x => { for (let i = 0; i < x.P.length; i += 3) { n++; side = Math.max(side, Math.abs(x.P[i + 1] - H.C[1])); if (x.P[i] > H.C[0]) behind = false; } });
+  check('"Long back braid": hangs down the middle of the back, not off to one side', n && behind && side < 0.0085 * H.scale, "every point within " + (side * 1000).toFixed(1) + " mm of the middle" + (behind ? ", all behind the head's middle" : ", some in front"));
+}
+{ // many small braids: eight, each thin (four-sided), all within the budget after the tie fit
+  const r = lib.small_braids, ends = r.counts.braid_tip || 0;
+  check('"Many small braids": eight braids, each with its pointed tip, within the budget', ends === 8 && r.headTris <= CA.HEAD_BUDGET, ends + " braid ends, " + r.headTris + " triangles; fits: " + r.log.join("; "));
+  check('"Many small braids": thin braids made four-sided and the ties fitted, so they fit without dropping braids', r.headTris < 11000 && r.game.tie_n <= 10, r.headTris + " triangles, tie points " + r.game.tie_n);
+}
+{ // locks: ropes all over, none hanging over the face (front ropes laid back along the scalp first)
+  const r = lib.rope_locks, H = r.H, br = r.H.v[LM.points.brow * 3 + 2], ropes = r.rec.filter(x => x.kind === "rope_tube"); let face = 0;
+  ropes.forEach(x => { for (let i = 0; i < x.P.length; i += 3) { const ax = x.P[i] - H.C[0], ay = Math.abs(x.P[i + 1] - H.C[1]); if (x.P[i + 2] < br && ax > 0 && ay < 0.5 * ax + 0.02 * H.scale) face++; } });
+  check('"Locks": thirty or more ropes, none hanging over the face', ropes.length >= 30 && face === 0, ropes.length + " ropes, " + face + " rope points over the face");
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));

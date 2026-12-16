@@ -313,6 +313,29 @@
     }
   }
 
+  // ---------- rope locks (the keeper's locks): the whole head's hair matted into round ropes that fall from the scalp
+  // under their own weight, each a solid tube in hair colour, thinning a little toward its end ----------
+  function ropes(X, st, LM) {
+    const H = X.H, s = X.s, rp = st.ropes, rng = R.defaultRng([st.seed, 91]), U = N.fibonacci(4000), keep = [];
+    for (let i = 0; i < 4000; i++) { const [az, el] = azEl(U[i * 3], U[i * 3 + 1], U[i * 3 + 2]); if (el > hairlineThr(az, X.kind, X.adj) + 7 && H.ukd.nearest(U[i * 3], U[i * 3 + 1], U[i * 3 + 2])[0] < 0.10) keep.push(i); }
+    const Uk = N.take(U, keep), rad = H.radii(Uk), pick = N.poisson(Uk.map((x, i) => x * rad[Math.floor(i / 3)]), (rp.spacing || 0.026) * s, rng);
+    const zEnd = H.v[LM.points.chin * 3 + 2] - (rp.length || 0.1) * s; X.cur = "rope";
+    for (const pi of pick) {
+      const u = N.unit(N.row(Uk, pi)), [az, el] = azEl(u[0], u[1], u[2]), p0 = H.onScalp(u, 0.005 * s), out = N.unit([u[0], u[1], 0], 1e-9);
+      // forward of the ears a rope is swept back off the face before it falls
+      const away = az < 80 ? add(mul([-1, 0, 0], 1.2), mul([0, Math.sign(u[1]) || 1, 0], 0.6)) : out;
+      const len = Math.max(0.04 * s, p0[2] - zEnd - (az / 180) * 0.04 * s + rng.uniform(-0.02, 0.02) * s), sz = (rp.size || 1) * rng.uniform(0.85, 1.15);
+      // a rope rooted forward of the ears is first laid back along the scalp, clear of the face, before it falls
+      const lead = [];
+      if (az < 80 && BRK !== "ropeface") { let uu = u; const sd = Math.sign(u[1]) || 1; for (let k = 0; k < 10; k++) { uu = N.unit(add(uu, mul([-1, sd * 0.5, -0.15], 0.06))); lead.push(H.onScalp(uu, 0.005 * s)); const [a2] = azEl(uu[0], uu[1], uu[2]); if (a2 > 95) break; } }
+      const st0 = lead.length ? lead[lead.length - 1] : p0, Ph = hangPath(X, st0, len, away, 0.007 + 0.004 * Math.max(0, el / 90), 0.005);
+      const P = lead.length ? N.smoothPath(N.concat([Float64Array.from([].concat(p0, ...lead.slice(0, -1))), Ph]), 2) : Ph, m = P.length / 3, t = linspace(0, 1, m);
+      const w = Float64Array.from(t, x => 0.0042 * s * sz * (1 - 0.3 * x) * (0.55 + 0.45 * Math.min(1, x * 8)));
+      tubeRec(X, P, w, w);
+    }
+    X.cur = "cap";
+  }
+
   // ---------- a whole style (hairstyle.build): every part's paths, in the maker's order ----------
   function buildPaths(H, st, game, LM) {
     const s = H.scale, kind = st.hairline.kind, th = st.body.thickness;
@@ -343,12 +366,14 @@
     };
     for (const br of st.braids || []) {
       const [p0, side] = startOf(br, 0.022), front = !("bun" in br) && br.around < 90;
-      ribbonBraid(X, p0, br.length * s, front ? [0.5, side * 0.5, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0);
+      const back = !("bun" in br) && br.around >= 160 && BRK !== "backbraidside"; // a braid from the back of the head hangs straight down the back
+      ribbonBraid(X, p0, br.length * s, front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0);
     }
     for (const tl of st.tails || []) {
       let [p0, , base] = startOf(tl, 0.0); if (base) p0 = add(base, mul([-0.022, 0.0, -0.004], s));
       ribbonTail(X, p0, tl.length * s, [-0.8, 0.0, 0.0], 0.012 * (tl.size || 1.0));
     }
+    if (st.ropes && st.ropes.on && BRK !== "noropes") ropes(X, st, LM);
     if (st.locks.on) {
       const lk = st.locks, lz = H.v[LM.points.chin * 3 + 2] - lk.length * s, sp = 0.011 / Math.sqrt(lk.density === undefined ? 1.0 : lk.density);
       locks(X, X.rng, lz, sp, 0.0075 * lk.width, { lift: lk.lift === undefined ? 1.0 : lk.lift, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, from: lk.from || 0 });

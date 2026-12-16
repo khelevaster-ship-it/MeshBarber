@@ -11,6 +11,7 @@
   // the built-in styles: the four approved cast styles, then the library (each library style marked so)
   const STYLES = CAST.concat(LIB.map(s => Object.assign({ held: {}, approved_as: {}, library: true }, s)));
   if (BRK0 === "bothsexes") STYLES.find(s => s.id === "rough_crop").for.push("woman"); // break: a man's style offered to women
+  if (BRK0 === "lockssplit") STYLES.find(s => s.id === "rope_locks").for = ["man"]; // break: locks kept from women
 
   let BODY = null;
   function body() { // the body's triangles and skin points, from hair/body_data.js
