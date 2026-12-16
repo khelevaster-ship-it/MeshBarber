@@ -40,7 +40,22 @@
       if (away) q = add(q, mul(away, 0.0015 * s * Math.max(0, 1 - i / 12)));
       P.push(X.H.pushOne(q, clear * s));
     }
-    return N.smoothPath(N.fromRows(P), 4);
+    return clearEars(X, N.smoothPath(N.fromRows(P), 4));
+  }
+  // a hanging braid, tail or rope never runs through an ear: a point near the ear is moved back behind it (as hair is
+  // tucked behind the ear), and the path smoothed again; a path that never comes near an ear is left exactly as it was
+  function clearEars(X, P) { // clear of the ear by 9 mm at the path's middle (a braid's plaits reach 7 mm out)
+    if (BRK === "earclip" || !X.LM || !X.LM.ear_wide_l) return P;
+    if (!X.ears) { const V = X.H.v; X.ears = X.LM.ear_wide_l.concat(X.LM.ear_wide_r).map(i => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]); }
+    const s = X.s, need = 0.009 * s, n = P.length / 3; let moved = false; const Q = Float64Array.from(P);
+    for (let i = 0; i < n; i++) {
+      for (let it = 0; it < 6; it++) {
+        let bd = Infinity; for (const e of X.ears) { const d = Math.hypot(Q[i * 3] - e[0], Q[i * 3 + 1] - e[1], Q[i * 3 + 2] - e[2]); if (d < bd) bd = d; }
+        if (bd >= need) break;
+        Q[i * 3] -= need - bd + 0.001 * s; moved = true;
+      }
+    }
+    return moved ? N.smoothPath(Q, 2) : P;
   }
 
   // ---------- the recorder: each strand maker's path, kind, half width and lift ----------
@@ -199,9 +214,9 @@
   }
   // a three-strand braid (hairtex.ribbon_braid): a dark middle and three strand tubes; the strands' ribbons, the
   // braid's root and its tuft are drawn for their random numbers (the game hair keeps the tubes)
-  function ribbonBraid(X, start, length, away, width) {
+  function ribbonBraid(X, start, length, away, width, lead) {
     const H = X.H, s = X.s, rng = X.rng, pitch = 0.026; X.cur = "braid";
-    const P = hangPath(X, start, length, away, 0.012), n = P.length / 3, up = P.map((x, i) => x - H.C[i % 3]), [T, Nn, B] = frames(P, up), t = linspace(0, 1, n), ss = N.arcLength(P);
+    const Ph = hangPath(X, start, length, away, 0.012), P = lead && lead.length ? clearEars(X, N.smoothPath(N.concat([Float64Array.from([].concat(...lead)), Ph]), 2)) : Ph, n = P.length / 3, up = P.map((x, i) => x - H.C[i % 3]), [T, Nn, B] = frames(P, up), t = linspace(0, 1, n), ss = N.arcLength(P);
     const taper = Float64Array.from(t, x => (1 - 0.35 * x) * width);
     tubeRec(X, P, taper.map(x => 0.0035 * s * x), taper.map(x => 0.0035 * s * x));
     for (let k = 0; k < 3; k++) {
@@ -328,7 +343,7 @@
       // a rope rooted forward of the ears is first laid back along the scalp, clear of the face, before it falls
       const lead = [];
       if (az < 80 && BRK !== "ropeface") { let uu = u; const sd = Math.sign(u[1]) || 1; for (let k = 0; k < 10; k++) { uu = N.unit(add(uu, mul([-1, sd * 0.5, -0.15], 0.06))); lead.push(H.onScalp(uu, 0.005 * s)); const [a2] = azEl(uu[0], uu[1], uu[2]); if (a2 > 95) break; } }
-      const st0 = lead.length ? lead[lead.length - 1] : p0, Ph = hangPath(X, st0, len, away, 0.007 + 0.004 * Math.max(0, el / 90), 0.005);
+      const st0 = lead.length ? lead[lead.length - 1] : p0, Ph = hangPath(X, st0, len, away, 0.0045 + 0.0015 * Math.max(0, el / 90), 0.005);
       const P = lead.length ? N.smoothPath(N.concat([Float64Array.from([].concat(p0, ...lead.slice(0, -1))), Ph]), 2) : Ph, m = P.length / 3, t = linspace(0, 1, m);
       const w = Float64Array.from(t, x => 0.0042 * s * sz * (1 - 0.3 * x) * (0.55 + 0.45 * Math.min(1, x * 8)));
       tubeRec(X, P, w, w);
@@ -346,7 +361,7 @@
     const areaFn = u0 => { const a = areaOf(u0); return [gens[a], st.area[a], a]; };
     const bases = (st.buns || []).map(b => bun(X, b.around, b.up, b.side, 0.024 * (b.size || 1.0)));
     // the top is combed toward its buns; with no buns and no loose locks, toward the braids' roots (the hair goes into the braids)
-    const plaited = !bases.length && !st.locks.on && BRK !== "braidnogather" ? (st.braids || []).filter(d => !("bun" in d)).map(d => H.onScalp(knotDir(d.around, d.up, d.side || 1), 0.006 * s)) : [];
+    const plaited = !bases.length && !st.locks.on && BRK !== "braidnogather" ? (st.braids || []).filter(d => !("bun" in d)).map(d => H.onScalp(knotDir(d.around, d.up + (BRK === "braidlow" ? 0 : d.rise || 0), d.side || 1), 0.006 * s)) : [];
     const gather = bases.length ? bases.map(b => b[0]) : plaited.length ? plaited : null;
     const bodyFn = st.locks.on ? (u => crownBody(H, u)) : null;
     // the short top's cards: two layers, at the game's density
@@ -367,7 +382,11 @@
     for (const br of st.braids || []) {
       const [p0, side] = startOf(br, 0.022), front = !("bun" in br) && br.around < 90;
       const back = !("bun" in br) && br.around >= 160 && BRK !== "backbraidside"; // a braid from the back of the head hangs straight down the back
-      ribbonBraid(X, p0, br.length * s, front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0);
+      // a braid with a rise starts that many degrees higher up the head, plaited flat along the scalp down to where it
+      // falls, so the hair goes into it from above (not a braid stuck on below the hair)
+      const lead = [];
+      if (br.rise && !("bun" in br) && BRK !== "braidlow") { const m = Math.max(3, Math.round(br.rise / 2)); for (let k = 0; k < m; k++) lead.push(H.onScalp(knotDir(br.around, br.up + br.rise * (1 - k / m), side), 0.0105 * s)); }
+      ribbonBraid(X, p0, br.length * s, front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0, lead);
     }
     for (const tl of st.tails || []) {
       let [p0, , base] = startOf(tl, 0.0); if (base) p0 = add(base, mul([-0.022, 0.0, -0.004], s));

@@ -33,6 +33,7 @@ const BREAKS = {
   nofringe: "the mop's fringe left out", fringelow: "the fringe let down past the brows", braidnogather: "the top not combed into the two braids", lockfront: "the pushed-back locks rooted at the face too",
   noropes: "the locks' ropes left out", ropeface: "the front ropes left hanging over the face", backbraidside: "the back braid hung off to one side",
   thinsix: "thin braids built with six sides", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only",
+  braidlow: "the small braids started low, stuck on below the hair", earclip: "braids let hang through the ear", ropeheavy: "rope locks built as heavy as braids (too few fit)",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
 module.exports = { BREAKS };
@@ -178,10 +179,17 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
   check('"Many small braids": eight braids, each with its pointed tip, within the budget', ends === 8 && r.headTris <= CA.HEAD_BUDGET, ends + " braid ends, " + r.headTris + " triangles; fits: " + r.log.join("; "));
   check('"Many small braids": thin braids made four-sided and the ties fitted, so they fit without dropping braids', r.headTris < 11000 && r.game.tie_n <= 10, r.headTris + " triangles, tie points " + r.game.tie_n);
 }
+{ // many small braids: each starts high up in the hair, plaited along the scalp, not stuck on below the hair (Joel 16 Dec)
+  const r = lib.small_braids, nape = r.H.v[LM.points.nape * 3 + 2], tops = r.rec.filter((x, i) => x.kind === "braid_tube" && x.P.length > 6 && r.rec[i + 1].kind === "braid_tube").map(x => (x.P[2] - nape) * 1000);
+  check('"Many small braids": every braid starts high up in the hair (55 mm or more above the nape)', tops.length === 8 && Math.min(...tops) >= 55, "braid tops " + tops.map(t => t.toFixed(0)).join(", ") + " mm above the nape");
+  const V = r.H.v, E = LM.ear_wide_l.concat(LM.ear_wide_r).map(i => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]); let ear = Infinity;
+  r.rec.filter(x => x.kind === "braid_tube").forEach(x => { for (let i = 0; i < x.P.length; i += 3) for (const e of E) ear = Math.min(ear, Math.hypot(x.P[i] - e[0], x.P[i + 1] - e[1], x.P[i + 2] - e[2])); });
+  check('"Many small braids": no braid runs through an ear (each hangs behind it)', ear >= 0.006 * r.H.scale, "nearest braid " + (ear * 1000).toFixed(1) + " mm from the ear");
+}
 { // locks: ropes all over, none hanging over the face (front ropes laid back along the scalp first)
   const r = lib.rope_locks, H = r.H, br = r.H.v[LM.points.brow * 3 + 2], ropes = r.rec.filter(x => x.kind === "rope_tube"); let face = 0;
   ropes.forEach(x => { for (let i = 0; i < x.P.length; i += 3) { const ax = x.P[i] - H.C[0], ay = Math.abs(x.P[i + 1] - H.C[1]); if (x.P[i + 2] < br && ax > 0 && ay < 0.5 * ax + 0.02 * H.scale) face++; } });
-  check('"Locks": thirty or more ropes, none hanging over the face', ropes.length >= 30 && face === 0, ropes.length + " ropes, " + face + " rope points over the face");
+  check('"Locks": a full head of them (seventy or more), none hanging over the face, within the budget', ropes.length >= 70 && face === 0 && r.headTris <= CA.HEAD_BUDGET, ropes.length + " ropes, " + face + " rope points over the face, " + r.headTris + " triangles");
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));
