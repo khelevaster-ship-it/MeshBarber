@@ -348,19 +348,14 @@
     const zEnd = H.v[LM.points.chin * 3 + 2] - (rp.length || 0.1) * s; X.cur = "rope";
     for (const pi of pick) {
       const u = N.unit(N.row(Uk, pi)), [az, el] = azEl(u[0], u[1], u[2]), p0 = H.onScalp(u, 0.005 * s), out = N.unit([u[0], u[1], 0], 1e-9);
+      // no rope roots forward of the ears: the short top covers the front, and a rope laid back from there would lie
+      // across the side of the head or stand off it (Joel 16 Dec)
+      if (az < (rp.from || 0) && BRK !== "ropefront") continue;
       // forward of the ears a rope is swept back off the face before it falls
       const away = az < 80 ? add(mul([-1, 0, 0], 1.2), mul([0, Math.sign(u[1]) || 1, 0], 0.6)) : out;
       const len = Math.max(0.04 * s, p0[2] - zEnd - (az / 180) * 0.04 * s + rng.uniform(-0.02, 0.02) * s), sz = (rp.size || 1) * rng.uniform(0.85, 1.15);
-      // a rope rooted forward of the ears is first laid back along the scalp, clear of the face, in one smooth sweep to
-      // behind the ear, before it falls (no corner, no stub standing off the head)
-      const lead = [];
-      if (az < 80 && BRK !== "ropeface") {
-        const sd = Math.sign(u[1]) || 1, tEl = Math.min(el, 12) * RAD, tAz = 122 * RAD, tgt = [Math.cos(tAz) * Math.cos(tEl), sd * Math.sin(tAz) * Math.cos(tEl), Math.sin(tEl)];
-        const ang = Math.acos(clip(u[0] * tgt[0] + u[1] * tgt[1] + u[2] * tgt[2], -1, 1)), m = Math.max(4, Math.ceil(ang / (5 * RAD)));
-        for (let k = 1; k <= m; k++) { const f = k / m, a1 = Math.sin((1 - f) * ang) / Math.sin(ang), a2 = Math.sin(f * ang) / Math.sin(ang); lead.push(H.onSkin(N.unit(add(mul(u, a1), mul(tgt, a2))), 0.007 * s)); }
-      }
-      const st0 = lead.length ? lead[lead.length - 1] : p0, Ph = hangPath(X, st0, Math.max(0.04 * s, len - (p0[2] - st0[2])), lead.length ? [-1, 0, 0] : away, 0.0045 + 0.0015 * Math.max(0, el / 90), 0.005, "over");
-      let P = lead.length ? N.smoothPath(N.concat([Float64Array.from([].concat(p0, ...lead.slice(0, -1))), Ph]), 3) : Ph;
+      const Ph = hangPath(X, p0, len, away, 0.0045 + 0.0015 * Math.max(0, el / 90), 0.005, "over");
+      let P = Ph;
       const m = P.length / 3, t = linspace(0, 1, m);
       const w = Float64Array.from(t, x => 0.0042 * s * sz * (1 - 0.3 * x) * (0.55 + 0.45 * Math.min(1, x * 8)));
       P = clearEars(X, P, "over", w); // where a rope passes the ear it lies over it, never through it
@@ -403,8 +398,16 @@
       // a braid with a rise starts that many degrees higher up the head, plaited flat along the scalp down to where it
       // falls, so the hair goes into it from above (not a braid stuck on below the hair)
       const lead = [];
-      if (br.rise && !("bun" in br) && BRK !== "braidlow") { const m = Math.max(3, Math.round(br.rise / 2)); for (let k = 0; k < m; k++) lead.push(H.onScalp(knotDir(br.around, br.up + br.rise * (1 - k / m), side), 0.0105 * s)); }
-      ribbonBraid(X, p0, br.length * s, front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0, lead);
+      if (br.rise && !("bun" in br) && BRK !== "braidlow") { const m = Math.max(3, Math.round(br.rise / 2)); for (let k = 0; k < m; k++) lead.push(H.onSkin(knotDir(br.around, br.up + br.rise * (1 - k / m), side), 0.0105 * s)); }
+      // a raised braid that would fall over the ear is combed on back and down along the head to behind the ear first,
+      // then hangs close to the head, not swung out sideways (Joel 16 Dec: no braid standing off the head by the ear)
+      let start = p0;
+      if (lead.length && !front && !back && BRK !== "braidoverear") {
+        let uu = N.unit(sub(p0, H.C)), [a0] = azEl(uu[0], uu[1], uu[2]);
+        if (a0 < 118) { lead.push(H.onSkin(uu, 0.0105 * s)); for (let k = 0; k < 40 && a0 < 118; k++) { const bk = N.unit(sub([-1, 0, 0], mul(uu, -uu[0])), 1e-9), dn = N.unit(sub([0, 0, -1], mul(uu, -uu[2])), 1e-9); uu = N.unit(add(uu, mul(N.unit(add(bk, mul(dn, 0.35)), 1e-9), 0.04))); lead.push(H.onSkin(uu, 0.0105 * s)); [a0] = azEl(uu[0], uu[1], uu[2]); } start = lead.pop(); }
+      }
+      const raised = lead.length && BRK !== "braidoverear";
+      ribbonBraid(X, start, br.length * s, front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : raised ? [-0.5, side * 0.12, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0, lead);
     }
     for (const tl of st.tails || []) {
       let [p0, , base] = startOf(tl, 0.0); if (base) p0 = add(base, mul([-0.022, 0.0, -0.004], s));
