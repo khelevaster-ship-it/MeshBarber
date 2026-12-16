@@ -219,15 +219,15 @@ function earsAndGravity(r) {
   return out;
 }
 {
-  const seen = [], held = [];
+  const seen = [];
   for (const s of M.STYLES) {
     const r = s.library ? lib[s.id] : M.make(head(A[s.id].head), s, LM, s.for[0]), g = earsAndGravity(r);
-    if (g.ear.length) (s.library ? seen : held).push(s.name + ": " + g.ear.length + " pieces through the ear");
+    if (g.ear.length) seen.push(s.name + ": " + g.ear.length + " pieces through the ear");
     if (g.air.length) seen.push(s.name + ": " + g.air.length + " pieces sideways or rising in the air");
     const off = ((r.info && r.info.tipDirs) || []).filter(d => -d[2] < Math.cos(41 * Math.PI / 180)).length; if (off) seen.push(s.name + ": " + off + " braid tips pointing sideways");
   }
-  check("every library style: no hair through an ear; every hanging braid, rope and tail falls, and every braid tip hangs down", !seen.length, seen.join("; ") || M.STYLES.length + " styles checked");
-  check("the approved styles keep the ear rule held off until the owner looks (their hair is unchanged)", M.STYLES.filter(s => !s.library).every(s => s.held.ear_clear === 0), held.join("; ") || "none through an ear");
+  check("every style: no hair through an ear; every hanging braid, rope and tail falls, and every braid tip hangs down", !seen.length, seen.join("; ") || M.STYLES.length + " styles checked");
+  check("the approved styles take the ear rule too (the owner's choice, 16 Dec); it is held off only to check them against their approved prints", M.STYLES.filter(s => !s.library).every(s => !("ear_clear" in s.held) && s.approved_as.ear_clear === 0));
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));
