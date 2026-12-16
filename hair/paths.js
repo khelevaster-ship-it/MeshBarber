@@ -238,6 +238,7 @@
       if (el > (az < 70 ? (topEl && tag === "locks" ? topEl : 48) : rng.uniform(40, 57) - (tag === "locks_in" ? 6 : 0))) continue;
       const topRoot = !!topEl && tag === "locks" && az < 70 && el > 48;
       if (tag === "locks_in" && az < 75) continue;
+      if (o.from && az < o.from && BRK !== "lockfront") continue; // pushed back: no lock roots forward of this angle round from the face (the top covers them)
       const off = (0.006 + 0.010 * lift * Math.max(0.0, el / 48) ** 0.8) * s * offScale;
       const tz = lengthZ - backExtra * s * (az / 180.0) ** 1.5 - rng.uniform(0.0, 0.03) * s;
       const pts = [H.onScalp(u, 0.0015 * s)], step = 0.005 * s, sd = sgn(u[1]);
@@ -286,6 +287,32 @@
     }
   }
 
+  // ---------- a fringe (hairtex.bangs; Joel 25 Nov: bangs where they suit the style): ribbons rooted behind the front
+  // hairline, laid forward over it and down the forehead, stopping above the brows and never over an eye ----------
+  function fringe(X, rng, n, stopAboveBrow, sweep) {
+    const H = X.H, s = X.s, V = H.v, br = N.row(V, X.LM.points.brow), lift = 0.007, U = H.sk_u, nU = U.length / 3, cand = [];
+    for (let i = 0; i < nU; i++) { const [az, el] = azEl(U[i * 3], U[i * 3 + 1], U[i * 3 + 2]), thr = hairlineThr(az, X.kind, X.adj); if (az < 48 && el > thr + 6 && el < thr + 26) cand.push(i); }
+    const Uc = N.take(U, cand), rad = H.radii(Uc), pk = N.poisson(Uc.map((x, i) => x * rad[Math.floor(i / 3)]), 0.007 * s, rng), perm = rng.permutation(pk.length);
+    const eyes = [...X.LM.eye_l, ...X.LM.eye_r].map(j => [V[j * 3 + 1], V[j * 3 + 2]]), zstop = br[2] + Math.max(stopAboveBrow, 0) * s - (BRK === "fringelow" ? 0.035 * s : 0);
+    X.cur = "cap";
+    for (let k = 0; k < Math.min(n, pk.length); k++) {
+      const u0 = N.row(Uc, pk[perm[k]]), w0 = Math.exp(rng.uniform(Math.log(0.003), Math.log(0.013))) * s, step = 0.004 * s, side = rng.normal(sweep, 0.15);
+      let p = H.onScalp(N.unit(u0), lift * s); const pts = [p];
+      for (let i = 0; i < 80; i++) {
+        const u = N.unit(sub(p, H.C)), fwd = mul(combDir(X, p), -1), dn = N.unit(sub([0, 0, -1], mul(u, -u[2])), 1e-9), g = Math.min(1, i * step / (0.03 * s));
+        const d = N.unit(add(add(mul(fwd, 1 - g), mul(dn, g)), [0, side * 0.4, 0]), 1e-9), q = H.pushOne(add(p, mul(d, step)), lift * s);
+        pts.push(q); p = q;
+        if (q[2] < zstop - rng.uniform(0, 0.004) * s) break;
+        if (BRK !== "fringelow" && q[2] < br[2] + 0.01 * s && Math.min(...eyes.map(e => Math.hypot(e[0] - q[1], e[1] - q[2]))) < 0.009 * s) break;
+      }
+      if (pts.length < 5) continue;
+      const P = N.fromRows(pts), m = pts.length;
+      for (let it = 0; it < 2; it++) { const Q = Float64Array.from(P); for (let i = 1; i < m - 1; i++) for (let q = 0; q < 3; q++) P[i * 3 + q] = 0.5 * Q[i * 3 + q] + 0.25 * (Q[i * 3 - 3 + q] + Q[i * 3 + 3 + q]); }
+      const t = linspace(0, 1, m), w = Float64Array.from(t, x => w0 * (0.4 + 0.6 * Math.sin(0.5 * Math.PI * Math.min(x * 4, 1))) * (1 - x) ** 0.6 + 0.0002 * s);
+      ribbon(X, P, w, new Float64Array(m)); X.rec[X.rec.length - 1].fringe = true;
+    }
+  }
+
   // ---------- a whole style (hairstyle.build): every part's paths, in the maker's order ----------
   function buildPaths(H, st, game, LM) {
     const s = H.scale, kind = st.hairline.kind, th = st.body.thickness;
@@ -295,7 +322,9 @@
     const gens = {}; for (const a of AREAS) gens[a] = R.defaultRng(BRK === "sharedseed" ? [st.seed, 0] : [st.seed, N.crc32(a), st.area[a].seed]);
     const areaFn = u0 => { const a = areaOf(u0); return [gens[a], st.area[a], a]; };
     const bases = (st.buns || []).map(b => bun(X, b.around, b.up, b.side, 0.024 * (b.size || 1.0)));
-    const gather = bases.length ? bases.map(b => b[0]) : null;
+    // the top is combed toward its buns; with no buns and no loose locks, toward the braids' roots (the hair goes into the braids)
+    const plaited = !bases.length && !st.locks.on && BRK !== "braidnogather" ? (st.braids || []).filter(d => !("bun" in d)).map(d => H.onScalp(knotDir(d.around, d.up, d.side || 1), 0.006 * s)) : [];
+    const gather = bases.length ? bases.map(b => b[0]) : plaited.length ? plaited : null;
     const bodyFn = st.locks.on ? (u => crownBody(H, u)) : null;
     // the short top's cards: two layers, at the game's density
     const top = { nLayers: 2, density: game.cap_density, lenRange: [0.07, 0.15], wRange: [0.012, 0.03], baseLift: 0.0055 * th, gather, areaFn, bodyFn };
@@ -306,6 +335,7 @@
       const Ub = N.take(U, keep), rad = H.radii(Ub), pick = N.poisson(Ub.map((x, i) => x * rad[Math.floor(i / 3)]), b[3] * s, R.defaultRng(st.seed + 77));
       X.low = true; scalpRibbons(X, Object.assign({}, top, { seeds: N.take(Ub, pick), nLayers: 1, lenRange: [0.05, 0.09] })); X.low = false;
     }
+    if (st.fringe && st.fringe.on && BRK !== "nofringe") { const f = st.fringe; fringe(X, R.defaultRng([st.seed, 7, st.area.fringe.seed]), f.count | 0, 0.004 - 0.02 * (f.length - 1.0), f.sweep || 0); }
     bases.forEach(([base, ax], i) => bunRibbons(X, base, ax, 0.025 * (st.buns[i].size || 1.0)));
     const startOf = (d, drop) => {
       if ("bun" in d) { const [base] = bases[d.bun], side = st.buns[d.bun].side; return [add(base, mul([-0.01, side * 0.004, -drop], s)), side, base]; }
@@ -321,8 +351,8 @@
     }
     if (st.locks.on) {
       const lk = st.locks, lz = H.v[LM.points.chin * 3 + 2] - lk.length * s, sp = 0.011 / Math.sqrt(lk.density === undefined ? 1.0 : lk.density);
-      locks(X, X.rng, lz, sp, 0.0075 * lk.width, { lift: lk.lift === undefined ? 1.0 : lk.lift, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra });
-      locks(X, R.defaultRng([st.seed, 61]), lz + 0.02 * s, sp, 0.0075 * lk.width, { lift: 0.4, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, offScale: 0.55, tag: "locks_in" });
+      locks(X, X.rng, lz, sp, 0.0075 * lk.width, { lift: lk.lift === undefined ? 1.0 : lk.lift, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, from: lk.from || 0 });
+      locks(X, R.defaultRng([st.seed, 61]), lz + 0.02 * s, sp, 0.0075 * lk.width, { lift: 0.4, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, offScale: 0.55, tag: "locks_in", from: lk.from || 0 });
     }
     if (st.beard && st.beard.on) {
       const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop };

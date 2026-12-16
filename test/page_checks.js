@@ -66,12 +66,12 @@ function copyPage() {
     const mk = await page.evaluate(() => window.__meshbarber.markCount || 0);
     check("the head's points are shown: brow, crown, nape, chin, front hairline and both ears", mk === 7, mk + " points");
     await page.screenshot({ path: path.join(tmp, "view.png") });
-    // the hair: the four built-in styles under plain names, grown on the figure's own head
+    // the hair: the built-in styles under plain names, grown on the figure's own head
     const names = await page.$$eval("#styles button", bs => bs.map(b => b.textContent)), who = await page.evaluate(() => window.__meshbarber.who);
-    check("the test model is a man, and the Hair card offers only men's styles", who === "man" && JSON.stringify(names) === JSON.stringify(["None", "Top knot and tail", "Thinning with long locks"]), who + ": " + names.join("; "));
+    check("the test model is a man, and the Hair card offers only men's styles", who === "man" && JSON.stringify(names) === JSON.stringify(["None", "Top knot and tail", "Thinning with long locks", "Rough crop", "Shoulder length, pushed back", "Tail at the nape"]), who + ": " + names.join("; "));
     await page.click("#who button[data-who='girl']"); await page.waitForTimeout(50);
     const girl = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
-    check("said to be a girl, the card offers only women's and girls' styles", JSON.stringify(girl) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids"]), girl.join("; "));
+    check("said to be a girl, the card offers only women's and girls' styles", JSON.stringify(girl) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids"]) /* the library's women's styles are not for girls */, girl.join("; "));
     const refused = await page.evaluate(() => window.__meshbarberApi.pickStyle("thinning_locks").then(h => !h && !window.__meshbarber.hair));
     check("a girl cannot be given a man's style (with a beard) even by asking for it", refused);
     await page.click("#who button[data-who='man']"); await page.waitForTimeout(50);
@@ -125,7 +125,7 @@ function copyPage() {
     const ask = await page.evaluate(() => ({ who: window.__meshbarber.who, styles: document.querySelectorAll("#styles button").length, asked: !document.getElementById("whoAsk").hidden }));
     await page.click("#who button[data-who='boy']"); await page.waitForTimeout(50);
     const boy = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
-    check("a figure from a file: the card asks who it is and offers no style until told; a boy then gets the boys' style only", !ask.who && !ask.styles && ask.asked && JSON.stringify(boy) === JSON.stringify(["None", "Top knot and tail"]), JSON.stringify(ask) + " then " + boy.join("; "));
+    check("a figure from a file: the card asks who it is and offers no style until told; a boy then gets the boys' styles only", !ask.who && !ask.styles && ask.asked && JSON.stringify(boy) === JSON.stringify(["None", "Top knot and tail", "Short mop"]), JSON.stringify(ask) + " then " + boy.join("; "));
     check("no script errors", !errors.length, errors.join(" | "));
     if (!B) { fs.copyFileSync(path.join(tmp, "view.png"), path.join(DIR, "docs", "img", "stage1_scalp.png")); fs.copyFileSync(path.join(tmp, "hair.png"), path.join(DIR, "docs", "img", "stage2_hair.png")); }
     // the phone

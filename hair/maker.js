@@ -3,10 +3,14 @@
 // The page and the checks both come in here.
 (function makerSource(root) {
   "use strict";
+  const BRK0 = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
   const NODE = typeof module !== "undefined" && module.exports;
   const req = (p, g) => (NODE ? require(p) : root[g]);
   const HD = req("./head.js", "MeshBarberHead"), CA = req("./cards.js", "MeshBarberCards"), GO = req("./glb_out.js", "MeshBarberGlbOut");
-  const BD = req("./body_data.js", "MeshBarberBodyData"), STYLES = req("./styles.js", "MeshBarberStyles");
+  const BD = req("./body_data.js", "MeshBarberBodyData"), CAST = req("./styles.js", "MeshBarberStyles"), LIB = req("./library.js", "MeshBarberLibrary");
+  // the built-in styles: the four approved cast styles, then the library (each library style marked so)
+  const STYLES = CAST.concat(LIB.map(s => Object.assign({ held: {}, approved_as: {}, library: true }, s)));
+  if (BRK0 === "bothsexes") STYLES.find(s => s.id === "rough_crop").for.push("woman"); // break: a man's style offered to women
 
   let BODY = null;
   function body() { // the body's triangles and skin points, from hair/body_data.js
