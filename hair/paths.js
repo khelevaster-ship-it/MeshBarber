@@ -444,7 +444,7 @@
       locks(X, R.defaultRng([st.seed, 61]), lz + 0.02 * s, sp, 0.0075 * lk.width, { lift: 0.4, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, offScale: 0.55, tag: "locks_in", from: lk.from || 0 });
     }
     if (st.beard && st.beard.on) {
-      const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop, shape: bd.shape || "full", hang_max: bd.hang_max || 0 };
+      const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop, shape: bd.shape || "full" };
       if (badj.line !== "natural") throw new Error("the trimmed (manicured) beard line is not in the game hair yet");
       const layer = BD.rootLayer(H, badj, game, N.isoClip); X.rec.push({ kind: "beard_shell", P: layer.V, F: layer.F, w: null, lift: null });
       const brng = R.defaultRng([st.seed, 55]), length = Math.max(bd.length, 0.02), cr = BD.corePath(H, badj, length);

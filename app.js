@@ -30,7 +30,7 @@
     figure: null,          // { name, bytes, report, object }
     unit: 1, orbit: { target: new THREE.Vector3(0, 0.9, 0), az: 0, el: 0.1, dist: 3.2 }, home: null, zoomMax: 12,
     step: "full", showScalp: true, showMarks: true, readMs: 0,
-    style: "", hair: null, who: "",  // the built-in style shown ("" for none) and what the maker made: { id, ms, headTris, meshes }
+    style: "", beard: "", hair: null, who: "",  // the built-in style shown ("" for none) and what the maker made: { id, ms, headTris, meshes }
   };
   window.__meshbarber = S; // for the checks
 
@@ -180,9 +180,14 @@
     box.innerHTML = S.who ? [["", "None"]].concat(list.map(st => [st.id, st.name])).map(([id, nm]) => '<button data-style="' + id + '" aria-pressed="false">' + esc(nm) + "</button>").join("") : "";
     for (const b of box.children) { b.addEventListener("click", () => pickStyle(b.dataset.style)); const on = b.dataset.style === S.style; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     $("whoAsk").hidden = !!S.who;
+    // beards: only for men; "" keeps the style's own beard, "none" takes it off, or one of the three beards
+    const bb = $("beards"), men = S.who && MK.beardAllowed(S.who); bb.hidden = !men; $("beardLabel").hidden = !men;
+    bb.innerHTML = men ? [["", "The style's own"], ["none", "No beard"]].concat(MK.BEARDS.map(b => [b.id, b.name])).map(([id, nm]) => '<button data-beard="' + id + '" aria-pressed="false">' + esc(nm) + "</button>").join("") : "";
+    for (const b of bb.children) { b.addEventListener("click", () => pickBeard(b.dataset.beard)); const on = b.dataset.beard === S.beard; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
   }
+  async function pickBeard(id) { if (id && !(S.who && MK.beardAllowed(S.who) && (id === "none" || MK.beardById(id)))) return null; S.beard = id; showStyles(); if (S.style) await makeHair(S.style); remember(); return S.hair; }
   async function setWho(w) {
-    if (!MK.WHO.includes(w)) return; S.who = w;
+    if (!MK.WHO.includes(w)) return; S.who = w; if (!MK.beardAllowed(w)) S.beard = "";
     if (S.style && !MK.fits(MK.styleById(S.style), w)) { S.style = ""; clearHair(); showHairInfo(); drawHead(); }
     showStyles(); remember();
   }
@@ -218,7 +223,7 @@
     clearHair(); const r = S.figure && S.figure.report; if (!id || !r || !r.ok) { showHairInfo(); drawHead(); return null; }
     const st = MK.styleById(id); showLoading("Growing " + st.name.toLowerCase() + "…"); await new Promise(res => setTimeout(res, 30));
     try {
-      const res = MK.make(r.head.V, st, HeadCore.LM, S.who), g = hairMeshes(res, r.head); hairRoot.add(g);
+      const res = MK.make(r.head.V, st, HeadCore.LM, S.who, MK.beardAllowed(S.who) && S.beard ? S.beard : undefined), g = hairMeshes(res, r.head); hairRoot.add(g);
       S.hair = { id, ms: res.ms, headTris: res.headTris, meshes: g.children.length, log: res.log.slice(), fit: res.fit, res };
     } catch (e) { toast("The hair could not be made on this head: " + ((e && e.message) || e), 6000); }
     hideLoading(); showHairInfo(); drawHead(); kick(600); return S.hair;
@@ -248,7 +253,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, who: S.who, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -256,7 +261,7 @@
   async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
-    if (w.step) S.step = w.step; S.style = w.style || "";
+    if (w.step) S.step = w.step; S.style = w.style || ""; S.beard = w.beard || "";
     await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
@@ -411,7 +416,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle,
+  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard,
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

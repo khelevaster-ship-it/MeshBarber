@@ -49,6 +49,7 @@
       const ay = Math.abs(p[1] - C[1]), fill = Math.min(0.003 * s, f.mz + 0.014 * s - p[2]) * (1 - clip((ay - 0.5 * f.cyC) / (0.2 * f.cyC), 0, 1));
       if (p[2] > f.mz + 0.001 * s && ay < 0.7 * f.cyC) mg = Math.max(mg, fill);
     }
+    if (adj.shape === "mous_chin" && BRK !== "chinwide") return mg; // no sideburns on a moustache and chin
     const sx = f.ex + 0.004 * s, band = G.sideburn_w * 0.5 * s - Math.abs(p[0] - (sx + G.sideburn_w * 0.5 * s));
     const sb = Math.min(band, (C[2] + G.sideburn_top * s) - p[2], p[2] - (C[2] - 0.03 * s), Math.abs(p[1] - C[1]) - 0.03 * s);
     return Math.max(mg, sb);
@@ -152,7 +153,6 @@
         pts.push(q);
         const stop = bottom + 0.03 * s * rng.random() + 0.012 * s * Math.min(1.0, (Math.abs(p[1]) / (0.05 * s)) ** 2);
         if (q[2] < stop) break;
-        if (hang && adj.hang_max && BRK !== "shortdrop" && q[2] < zh - adj.hang_max * s * (0.8 + 0.4 * rng.random())) break; // a short beard: each lock stops a little below where it leaves the face, so the beard follows the jaw
       }
       if (pts.length < 5) continue;
       let P = N.smoothPath(N.fromRows(pts), 3); P.set(root, 0); const m = pts.length;

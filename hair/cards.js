@@ -533,7 +533,7 @@
   function context(H, st, game, LM) {
     const b = st.beard || {};
     return { H, s: H.scale, st, game, LM, kind: st.hairline.kind, adj: { front: +st.hairline.front, temples: +st.hairline.temples, sideburn: +st.hairline.sideburn, behind_ears: +st.hairline.behind_ears, nape: +st.hairline.nape },
-      beardAdj: { cheek_curve: b.cheek_curve === undefined ? 0.75 : b.cheek_curve, line: b.line || "natural", lip_gap: b.lip_gap === undefined ? 0.0025 : b.lip_gap, moustache_droop: b.moustache_droop === undefined ? 0.010 : b.moustache_droop, shape: b.shape || "full", hang_max: b.hang_max || 0 } };
+      beardAdj: { cheek_curve: b.cheek_curve === undefined ? 0.75 : b.cheek_curve, line: b.line || "natural", lip_gap: b.lip_gap === undefined ? 0.0025 : b.lip_gap, moustache_droop: b.moustache_droop === undefined ? 0.010 : b.moustache_droop, shape: b.shape || "full" } };
   }
   // ---------- a style on a head: build, measure and adjust within limits, rebuilding from the same seed ----------
   // In order: 1. the top seen from a side or the back under 94% covered gets the low band; 1b. temple cards standing

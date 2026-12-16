@@ -13,6 +13,7 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
+  beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -30,6 +31,8 @@ const EDITS = {
   remember: ["app.js", "if (S.noRemember) return;", "return;"],
   nohair: ["app.js", "S.style = id; showStyles(); await makeHair(id);", "return null;"],
   whoall: ["app.js", "list = S.who ? MK.stylesFor(S.who) : [];", "list = S.who ? MK.STYLES : [];"],
+  beardbutton: ["app.js", "b.addEventListener(\"click\", () => pickBeard(b.dataset.beard));", "b.addEventListener(\"click\", () => {});"],
+  beardall: ["app.js", "men = S.who && MK.beardAllowed(S.who);", "men = !!S.who;"],
   hairframe: ["app.js", "new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z))", "new THREE.Matrix4()"],
   scalpunder: ["app.js", "if (S.showScalp && !S.hair) {", "if (S.showScalp) {"],
   stylekeep: ["app.js", "S.style = w.style || \"\";", "S.style = \"\";"],
@@ -72,6 +75,7 @@ function copyPage() {
     await page.click("#who button[data-who='girl']"); await page.waitForTimeout(50);
     const girl = await page.$$eval("#styles button", bs => bs.map(b => b.textContent));
     check("said to be a girl, the card offers only women's and girls' styles", JSON.stringify(girl) === JSON.stringify(["None", "Long and loose with a side braid", "Two buns and braids"]) /* the library's women's styles are not for girls */, girl.join("; "));
+    check("said to be a girl, no beard row is shown (only men get beards)", await page.evaluate(() => document.getElementById("beards").hidden && !document.querySelectorAll("#beards button").length));
     const refused = await page.evaluate(() => window.__meshbarberApi.pickStyle("thinning_locks").then(h => !h && !window.__meshbarber.hair));
     check("a girl cannot be given a man's style (with a beard) even by asking for it", refused);
     await page.click("#who button[data-who='man']"); await page.waitForTimeout(50);
@@ -86,6 +90,14 @@ function copyPage() {
     const off = await page.evaluate(() => ({ h: window.__meshbarber.hair, box: window.__meshbarberApi.hairBox(), lit: window.__meshbarber.scalpTris }));
     check("None takes the hair off and the scalp lights again", !off.h && !off.box && off.lit > 0, JSON.stringify({ hair: !!off.h, lit: off.lit }));
     await page.click("#styles button[data-style='top_knot_tail']"); await page.waitForFunction(() => !!window.__meshbarber.hair, null, { timeout: 60000 }).catch(() => {});
+    { // stage 3: a beard on any man's style
+      const bn = await page.$$eval("#beards button", bs => bs.map(b => b.textContent));
+      check("for a man the Beard row offers the style's own, none, and the three beards", JSON.stringify(bn) === JSON.stringify(["The style's own", "No beard", "Short full beard", "Long full beard", "Moustache and chin"]), bn.join(", "));
+      await page.click("#beards button[data-beard='short_full']"); await page.waitForFunction(() => window.__meshbarber.hair && window.__meshbarber.hair.res.beard, null, { timeout: 60000 }).catch(() => {});
+      const bd = await page.evaluate(() => { const h = window.__meshbarber.hair; return h && { beard: h.res.beard, n: h.res.counts.beard || 0, tris: h.headTris }; });
+      check("picking the short full beard grows it on Top knot and tail, within the budget", !!bd && bd.beard && bd.n > 10 && bd.tris <= 12000, JSON.stringify(bd));
+      await page.click("#beards button[data-beard='']"); await page.waitForTimeout(50); await page.waitForFunction(() => window.__meshbarber.hair && !window.__meshbarber.hair.res.beard, null, { timeout: 60000 }).catch(() => {});
+    }
     // kept in this browser
     await page.click("#step-receded"); await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
     const canResume = await page.isVisible("#resume");

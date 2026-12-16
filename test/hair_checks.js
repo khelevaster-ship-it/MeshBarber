@@ -32,7 +32,7 @@ const BREAKS = {
   // the library (stage 4)
   nofringe: "the mop's fringe left out", fringelow: "the fringe let down past the brows", braidnogather: "the top not combed into the two braids", lockfront: "the pushed-back locks rooted at the face too",
   noropes: "the locks' ropes left out", ropefront: "rope roots let in at the face (they hang over it)", braidoverear: "a raised braid left to fall over the ear, swung out off the head", backbraidside: "the back braid hung off to one side",
-  thinsix: "thin braids built with six sides", braidglued: "braids made as ropes laid on the hair (no wider join, no hair pulled in)", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only",
+  thinsix: "thin braids built with six sides", braidglued: "braids made as ropes laid on the hair (no wider join, no hair pulled in)", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only", shortlong: "the short beard made at the long beard's length", chinwide: "the moustache and chin grown over the cheeks and sideburns",
   braidlow: "the small braids started low, stuck on below the hair", nogravity: "braid tips left pointing the way the braid's last stretch ran (sideways in the air)", earclip: "hair let run through the ear", ropeheavy: "rope locks built as heavy as braids (too few fit)",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
@@ -246,6 +246,17 @@ function earsAndGravity(r) {
   check("every style: no hair through an ear; every hanging braid, rope and tail falls, and every braid tip hangs down", !seen.length, seen.join("; ") || M.STYLES.length + " styles checked");
   check("the approved styles take the braid join too (the owner's choice, 16 Dec); it is held off only to check them against their approved prints", M.STYLES.filter(s => !s.library).every(s => !("braid_join" in s.held) && s.approved_as.braid_join === 0));
   check("the approved styles take the ear rule too (the owner's choice, 16 Dec); it is held off only to check them against their approved prints", M.STYLES.filter(s => !s.library).every(s => !("ear_clear" in s.held) && s.approved_as.ear_clear === 0));
+}
+{ // stage 3: the hair plan's three beards, a separate part on any man's style; only men get them
+  const ids = M.BEARDS.map(b => b.id), V = head("H01"), C0 = { short_full: null, long_full: null, mous_chin: null };
+  const rows = ["rough_crop", "pushed_back", "back_braid"].map(sid => ids.map(bd => { const r = M.make(V, sid, LM, "man", bd); if (sid === "rough_crop") C0[bd] = r; return { sid, bd, ok: r.beard && (r.counts.beard || 0) > 10 && r.headTris <= CA.HEAD_BUDGET && r.ms < 6000, t: r.headTris }; })).flat();
+  check("three beards (short full, long full, moustache and chin) each grow on any man's style, within the budget and the time", ids.length === 3 && rows.every(x => x.ok), rows.map(x => x.sid + "+" + x.bd + " " + x.t).join(", "));
+  let refused = 0; for (const who of ["woman", "boy", "girl"]) { const st = M.stylesFor(who)[0]; try { M.make(V, st, LM, who, "short_full"); } catch (e) { refused++; } }
+  check("a beard picked for a woman, a boy or a girl is refused (only men get beards)", refused === 3, refused + " of 3 refused");
+  const sb = C0.short_full, s = sb.H.scale, ch = sb.H.v[LM.points.chin * 3 + 2]; let lo = Infinity; sb.rec.filter(x => x.kind === "beard").forEach(x => { for (let i = 2; i < x.P.length; i += 3) lo = Math.min(lo, x.P[i]); });
+  check("the short full beard stays short: nothing more than 35 mm below the chin", (ch - lo) / s < 0.035, ((ch - lo) / s * 1000).toFixed(1) + " mm below the chin");
+  const mc = C0.mous_chin, sh = mc.rec.find(x => x.kind === "beard_shell"); let sy = 0; for (let i = 0; i < sh.P.length; i += 3) if (sh.P[i + 2] > ch) sy = Math.max(sy, Math.abs(sh.P[i + 1] - mc.H.C[1]));
+  check("the moustache and chin leaves the cheeks and sideburns bare: above the chin it is no wider than 50 mm each side", sy / s < 0.05, (sy / s * 1000).toFixed(1) + " mm each side");
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));

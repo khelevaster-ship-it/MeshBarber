@@ -44,7 +44,7 @@ Now (stages 1 and 2):
   a body not on MakeHuman's points, the body left out of the export, a scalp that does not follow the head bone, a
   head bone scaled unevenly, no bones, a packed (Draco) file.
 
-Coming, in order: beards on any style (3), every head shape (4), the export for game engines (5), swinging hair (6),
+Coming, in order: every head shape (4), the export for game engines (5), swinging hair (6),
 your own styles (7), the release (8).
 
 ## Proof
@@ -55,10 +55,10 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Checks | Run | Result |
 |---|---|---|
 | The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
-| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 29 pass; 15 breaks each fail |
+| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 32 pass; 17 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
-| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join) | `node test/hair_checks.js` | 83 pass; 66 breaks each fail |
+| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join) | `node test/hair_checks.js` | 87 pass; 68 breaks each fail |
 
 Rules added after the approval (the braid on top; the side braid's pointed tip) are held off when a style is compared with its approved version, and
 each has its own check. How close is "the same"? Each style is checked by the fingerprint the approved hair is recorded by (every mesh's
