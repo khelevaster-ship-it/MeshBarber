@@ -34,6 +34,7 @@
     const tz = natural ? Math.max(f.nz - 0.003 * s, f.mz + 0.014 * s) - 0.4 * adj.moustache_droop * s * (ay / f.cy) ** 2 : f.nz - 0.005 * s - adj.moustache_droop * s * (ay / f.cy) ** 2;
     let top = Math.max(zl - z, tz - z); if (natural && ay < 0.02 * s && z > f.mz) top = Math.min(top, (f.xl + 0.004 * s) - x);
     if (BRK === "nomoustache" && ay < f.cy * 1.6 && z > f.mz) top = Math.min(top, -0.01 * s);
+    if (adj.shape === "mous_chin" && BRK !== "chinwide") top = Math.min(top, f.cy * 1.45 - ay); // moustache and chin: no cheeks, only the band round the mouth and down the chin
     const gap = natural ? adj.lip_gap * s : 0, zr = z < f.mz ? 0.0068 * s + gap : natural ? 0.0040 * s : 0.0068 * s, yr = f.cy - 0.001 * s + (z < f.mz ? 0.6 * gap : 0.0);
     const lipm = Math.max((Math.sqrt((ay / yr) ** 2 + ((z - f.mz) / zr) ** 2) - 1) * 0.006 * s, (f.ch[0] - 0.012 * s) - x);
     return Math.min(top, z - (f.ch[2] - 0.045 * s), x - sx, x - (f.ch[0] - 0.09 * s), lipm);
@@ -151,6 +152,7 @@
         pts.push(q);
         const stop = bottom + 0.03 * s * rng.random() + 0.012 * s * Math.min(1.0, (Math.abs(p[1]) / (0.05 * s)) ** 2);
         if (q[2] < stop) break;
+        if (hang && adj.hang_max && BRK !== "shortdrop" && q[2] < zh - adj.hang_max * s * (0.8 + 0.4 * rng.random())) break; // a short beard: each lock stops a little below where it leaves the face, so the beard follows the jaw
       }
       if (pts.length < 5) continue;
       let P = N.smoothPath(N.fromRows(pts), 3); P.set(root, 0); const m = pts.length;

@@ -240,7 +240,7 @@
     const J = X.game.braid_join && BRK !== "braidglued", nl = Math.max(lead && lead.length ? lead.length : 0, 5);
     // joined: where the hair gathers into it the braid's footprint is wider than the braid (Joel 16 Dec: "the connection
     // point is slightly larger footprint than the braid"), and lies flat on the head, narrowing to the braid as it leaves
-    const ne = lead && lead.length ? lead.length : 0, grow = i => !J ? 1 : i < ne ? 0.5 + 0.95 * Math.sin(0.5 * Math.PI * i / ne) : 1 + 0.45 * Math.cos(0.5 * Math.PI * Math.min(1, (i - ne) / 6)) ** 2, // under the hair it starts small; widest where it comes out of the hair
+    const ne = lead && lead.length ? lead.length : 3, grow = i => !J ? 1 : i < ne ? 0.5 + 0.95 * Math.sin(0.5 * Math.PI * i / ne) : 1 + 0.45 * Math.cos(0.5 * Math.PI * Math.min(1, (i - ne) / 6)) ** 2, // under the hair it starts small; widest where it comes out of the hair
       flat = i => !J ? 1 : 1 + 0.35 * Math.max(0, 1 - i / nl);
     const taper = Float64Array.from(t, (x, i) => (1 - 0.35 * x) * width * grow(i));
     tubeRec(X, P, taper.map((x, i) => 0.0035 * s * x * flat(i)), taper.map((x, i) => 0.0035 * s * x / flat(i)));
@@ -444,7 +444,7 @@
       locks(X, R.defaultRng([st.seed, 61]), lz + 0.02 * s, sp, 0.0075 * lk.width, { lift: 0.4, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, offScale: 0.55, tag: "locks_in", from: lk.from || 0 });
     }
     if (st.beard && st.beard.on) {
-      const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop };
+      const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop, shape: bd.shape || "full", hang_max: bd.hang_max || 0 };
       if (badj.line !== "natural") throw new Error("the trimmed (manicured) beard line is not in the game hair yet");
       const layer = BD.rootLayer(H, badj, game, N.isoClip); X.rec.push({ kind: "beard_shell", P: layer.V, F: layer.F, w: null, lift: null });
       const brng = R.defaultRng([st.seed, 55]), length = Math.max(bd.length, 0.02), cr = BD.corePath(H, badj, length);
