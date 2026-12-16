@@ -19,7 +19,7 @@
   const V_DEPTH = 0.0025, V_HALF = 0.009; // the soft centre-part V at the forehead edge (m)
   const GROUPS = ["crown", "front", "left", "right", "back", "beard"]; // each its own mesh in the file, for rigging
   const LOW_BAND = [0, 14, 70, 0.010]; // one layer of short cards rooted just inside the low hairline (behind the ears, the nape)
-  const DEFAULTS = { lock_spacing: 2.0, core_w: 1.8, beard_spacing: 1.8, beard_widen: 2.4, mous_n: 0, mous_widen: 1.8, beard_subdiv: 0, center_v: false, beard_seg: 4, beard_root_w: 0.7, beard_shade: 0.4, solid_shade: 1.0, beard_top_n: 72, beard_top_len: 0.038, mous_seg: 3, beard_top_in: 0.004, mous_top_n: 30, beard_rim_n: 0, beard_iso: 0.25, beard_iso_rings: 2, cap_seg: 6, beard_top_face: 0.1, fan: 0.35, lip_top_n: 26, beard_grid: true, grid_deg: 4.0, grid_mm: 5.0, grid_lip_gap: 0.0, mous_sym: true, mous_cols: 6, mous_rows: [0.15, 0.5, 0.85], mous_len: 0.013, mous_w: 0.0055, mous_arch: 0.2, mous_part: 0.0, mous_c0: 0.0, mous_fill: true, mous_wf: 1.1, beard_top_w: [0.009, 0.013], lip_top_w: [0.007, 0.009], mous_layers: [0.0006, 0.0012, 0.0018], crown_iso: false, cap_hug: false, beard_budget: 6000, cap_density: 0.3, top_lock_el: null, sideburn_w: 0.016, sideburn_top: 0.035, bun_core_r: 0.82, bun_shade: 0.55, bun_every: 2, bun_seg: 8, bun_widen: 1.3, cap_widen: 1.6, cap_root_w: 0.3, cap_top_max: 0.034, tube_n: 28, cap_root_back: 0.0, braid_tip: 0.03, tail_seg: 8, tail_every: 1, tail_widen: 1.4, tail_shade: 0.55, cap_low_band: null, cap_low_ext: 0.006, bun_hug: 0.0, bun_cross: 0, tail_clumps: 3, tail_tuck: true, mous_reach: false, cap_side_k: 1.0, braid_over: 1, tie_n: 28, rope_n: 10, ear_clear: 1 };
+  const DEFAULTS = { lock_spacing: 2.0, core_w: 1.8, beard_spacing: 1.8, beard_widen: 2.4, mous_n: 0, mous_widen: 1.8, beard_subdiv: 0, center_v: false, beard_seg: 4, beard_root_w: 0.7, beard_shade: 0.4, solid_shade: 1.0, beard_top_n: 72, beard_top_len: 0.038, mous_seg: 3, beard_top_in: 0.004, mous_top_n: 30, beard_rim_n: 0, beard_iso: 0.25, beard_iso_rings: 2, cap_seg: 6, beard_top_face: 0.1, fan: 0.35, lip_top_n: 26, beard_grid: true, grid_deg: 4.0, grid_mm: 5.0, grid_lip_gap: 0.0, mous_sym: true, mous_cols: 6, mous_rows: [0.15, 0.5, 0.85], mous_len: 0.013, mous_w: 0.0055, mous_arch: 0.2, mous_part: 0.0, mous_c0: 0.0, mous_fill: true, mous_wf: 1.1, beard_top_w: [0.009, 0.013], lip_top_w: [0.007, 0.009], mous_layers: [0.0006, 0.0012, 0.0018], crown_iso: false, cap_hug: false, beard_budget: 6000, cap_density: 0.3, top_lock_el: null, sideburn_w: 0.016, sideburn_top: 0.035, bun_core_r: 0.82, bun_shade: 0.55, bun_every: 2, bun_seg: 8, bun_widen: 1.3, cap_widen: 1.6, cap_root_w: 0.3, cap_top_max: 0.034, tube_n: 28, cap_root_back: 0.0, braid_tip: 0.03, tail_seg: 8, tail_every: 1, tail_widen: 1.4, tail_shade: 0.55, cap_low_band: null, cap_low_ext: 0.006, bun_hug: 0.0, bun_cross: 0, tail_clumps: 3, tail_tuck: true, mous_reach: false, cap_side_k: 1.0, braid_over: 1, tie_n: 28, rope_n: 10, ear_clear: 1, braid_join: 1 };
   const TIED_TOP = { cap_density: 0.56, cap_widen: 2.2, cap_root_w: 0.8, cap_hug: 0.004, cap_top_max: 0.006, crown_iso: true };
   // (name, applies to, settings, what it fixes); later rules win where two set the same setting
   const RULES = [
@@ -39,6 +39,7 @@
   // ---------- small pieces ----------
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
   const fillN = (n, x) => new Float64Array(n).fill(x);
+  const medianOf = a => { const b = Array.from(a).sort((x, y) => x - y); return b[b.length >> 1]; }; // a tube's usual width (a joined braid's wider footprint aside)
   const stretchTo = (f, n) => N.interpAll(linspace(0, 1, n), linspace(0, 1, f.length), f);
   function fromCentre(H, V, eps) { const o = new Float64Array(V.length); for (let i = 0; i < V.length; i += 3) { const x = V[i] - H.C[0], y = V[i + 1] - H.C[1], z = V[i + 2] - H.C[2], l = norm3(x, y, z) + (eps || 0); o[i] = x / l; o[i + 1] = y / l; o[i + 2] = z / l; } return o; }
   function fromPoint(c, V) { const o = new Float64Array(V.length); for (let i = 0; i < V.length; i += 3) { const x = V[i] - c[0], y = V[i + 1] - c[1], z = V[i + 2] - c[2], l = norm3(x, y, z); o[i] = x / l; o[i + 1] = y / l; o[i + 2] = z / l; } return o; }
@@ -312,8 +313,11 @@
         // a rope lock is light (10 rings of 5 sides) so a head carries many of them;
         // a thin tube (a small braid's strand) is drawn with 4 sides, not 6: it reads the same at its size and
         // leaves room in the budget for many of them
-        const ww = stretchTo(w, nq), thin = Math.max(...w) < 0.0032 * s && BRK !== "thinsix", [V, F] = HD.tube(Q, Q.map((x, i) => x - H.C[i % 3]), ww.map(x => x * 1.1), ww.map(x => x * 0.85), rope ? 5 : thin ? 4 : 6, false);
-        solid.push([V, F, fillN(V.length, 0.95), "front"]); cnt(kind === "rope_tube" ? "rope" : "braid_tube");
+        const ww = stretchTo(w, nq), thin = (G.braid_join && BRK !== "braidglued" ? medianOf(w) : Math.max(...w)) < 0.0032 * s && BRK !== "thinsix", [V, F] = HD.tube(Q, Q.map((x, i) => x - H.C[i % 3]), ww.map(x => x * 1.1), ww.map(x => x * 0.85), rope ? 5 : thin ? 4 : 6, false);
+        if ((G.braid_join && BRK !== "braidglued" ? medianOf(w) : Math.max(...w)) < 0.0032 * s && !rope) (info.thinSides = info.thinSides || []).push(Math.round(V.length / 3 / nq)); // sides of each thin tube, for its check
+        // joined braids are shaded as the hair is (its cards' strands average 0.76 of the colour), so the braid reads as the
+        // same hair as the top, not a lighter rope laid on it
+        solid.push([V, F, fillN(V.length, kind === "braid_tube" && G.braid_join && BRK !== "braidglued" ? 0.72 : 0.95), "front"]); cnt(kind === "rope_tube" ? "rope" : "braid_tube");
         if (P.length === 6 && G.braid_tip && BRK !== "blocktip" && P[5] < H.C[2] - 0.03 * s) { // the tie at a braid's end: loose hair below it tapers to a point
           // the tip hangs: never more than 40 degrees off straight down, whatever way the braid's last stretch ran
           let Te = N.unit(sub(N.row(P, 1), N.row(P, 0)), 1e-12);

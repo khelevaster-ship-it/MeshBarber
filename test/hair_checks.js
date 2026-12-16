@@ -32,7 +32,7 @@ const BREAKS = {
   // the library (stage 4)
   nofringe: "the mop's fringe left out", fringelow: "the fringe let down past the brows", braidnogather: "the top not combed into the two braids", lockfront: "the pushed-back locks rooted at the face too",
   noropes: "the locks' ropes left out", ropefront: "rope roots let in at the face (they hang over it)", braidoverear: "a raised braid left to fall over the ear, swung out off the head", backbraidside: "the back braid hung off to one side",
-  thinsix: "thin braids built with six sides", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only",
+  thinsix: "thin braids built with six sides", braidglued: "braids made as ropes laid on the hair (no wider join, no hair pulled in)", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only",
   braidlow: "the small braids started low, stuck on below the hair", nogravity: "braid tips left pointing the way the braid's last stretch ran (sideways in the air)", earclip: "hair let run through the ear", ropeheavy: "rope locks built as heavy as braids (too few fit)",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
@@ -177,7 +177,24 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
 { // many small braids: eight, each thin (four-sided), all within the budget after the tie fit
   const r = lib.small_braids, ends = r.counts.braid_tip || 0;
   check('"Many small braids": eight braids, each with its pointed tip, within the budget', ends === 8 && r.headTris <= CA.HEAD_BUDGET, ends + " braid ends, " + r.headTris + " triangles; fits: " + r.log.join("; "));
-  check('"Many small braids": thin braids made four-sided and the ties fitted, so they fit without dropping braids', r.headTris < 11000 && r.game.tie_n <= 10, r.headTris + " triangles, tie points " + r.game.tie_n);
+  const sides = r.info.thinSides || [];
+  check('"Many small braids": thin braids made four-sided, so all eight fit in the budget', r.headTris <= CA.HEAD_BUDGET && sides.length > 0 && sides.every(k => k === 4), r.headTris + " triangles; thin tubes with " + [...new Set(sides)].join("/") + " sides");
+  // the last fit for many braids (ties to 10 rings, then fewer tube points) still works where it is needed: the same
+  // eight braids made the old way (their own root patches and ties) only fit with it
+  const sb = M.STYLES.find(x => x.id === "small_braids"), heavy = M.make(head(sb.head), Object.assign({}, sb, { held: Object.assign({}, sb.held, { braid_join: 0 }) }), LM, "woman");
+  check('"Many small braids" made with root patches and ties: the tie fit brings all eight into the budget', heavy.headTris <= CA.HEAD_BUDGET && heavy.game.tie_n <= 10 && (heavy.counts.braid_tip || 0) === 8, heavy.headTris + " triangles, tie points " + heavy.game.tie_n);
+}
+{ // braids are part of the hair, not glued on (Joel 16 Dec): each braid grows out from under the top's hair, and the top's
+  // own hair is pulled all the way into it (studios root every braid hair on the scalp; real braids take their patch's hair)
+  const braided = M.STYLES.filter(s => s.library && (s.recipe.braids || []).some(b => !("bun" in b)));
+  const rows = braided.map(s => {
+    const r = lib[s.id], mains = r.rec.filter((x, i) => x.kind === "braid_tube" && x.P.length > 6 && r.rec[i + 1].kind === "braid_tube" && (i === 0 || r.rec[i - 1].kind !== "braid_tube"));
+    const grows = mains.every(x => { const n = x.w.length, top = Math.max(...Array.from(x.w).slice(0, Math.min(n, 16))), k = Math.min(n - 1, Array.from(x.w).indexOf(top) + 14); return top >= 1.25 * x.w[k]; }); // the join is wider than the braid below it
+    const fed = mains.map(x => r.rec.filter(c => c.kind === "cap").filter(c => { const m = c.P.length / 3, e = [c.P[m * 3 - 3], c.P[m * 3 - 2], c.P[m * 3 - 1]]; for (let k = 0; k < Math.min(x.P.length / 3, 16); k++) if (Math.hypot(x.P[k * 3] - e[0], x.P[k * 3 + 1] - e[1], x.P[k * 3 + 2] - e[2]) < 0.006 * r.H.scale) return true; return false; }).length);
+    return { s, n: mains.length, grows, fed };
+  });
+  check("every braided style: where the hair gathers into each braid its footprint is wider than the braid (the owner, 16 Dec), not a rope of one width laid on top", rows.every(x => x.n > 0 && x.grows), rows.map(x => x.s.name + ": " + x.n + " braids, " + (x.grows ? "wider at the join" : "no wider at the join")).join("; "));
+  check("every braided style: the top's own hair runs into every braid (3 or more cards end inside each braid's start)", rows.every(x => x.fed.length && Math.min(...x.fed) >= 3), rows.map(x => x.s.name + ": " + x.fed.join("/") + " cards in").join("; "));
 }
 { // many small braids: each starts high up in the hair, plaited along the scalp, not stuck on below the hair (Joel 16 Dec)
   const r = lib.small_braids, nape = r.H.v[LM.points.nape * 3 + 2], tops = r.rec.filter((x, i) => x.kind === "braid_tube" && x.P.length > 6 && r.rec[i + 1].kind === "braid_tube").map(x => (x.P[2] - nape) * 1000);

@@ -81,7 +81,9 @@
 
   // ---------- scalp ribbons (hairtex.scalp_ribbons): layered tapered ribbons over the scalp ----------
   function scalpRibbons(X, opt) {
-    const H = X.H, s = X.s, style = X.kind, adj = X.adj, { nLayers, density, lenRange, wRange, baseLift, gather, areaFn, seeds, bodyFn } = opt;
+    const H = X.H, s = X.s, style = X.kind, adj = X.adj, { nLayers, density, lenRange, wRange, baseLift, gather, areaFn, seeds, bodyFn, join } = opt;
+    // joined: the cards walk on the skin toward the skin under each braid point, and end in the point itself
+    const gS = join && gather ? gather.map(g => H.onSkin(N.unit(sub(g, H.C)), 0.0)) : null;
     const layerGap = opt.layerGap === undefined ? 0.0022 : opt.layerGap, arch = opt.arch === undefined ? 0.002 : opt.arch, tint = 0.12;
     let U;
     if (seeds) U = seeds;
@@ -103,10 +105,12 @@
         const L = r.uniform(lenRange[0], lenRange[1]) * s * (w0 < 0.005 * s ? 1.2 : 1.0) * mm.length;
         const ang = r.normal(0, (gather ? 4 : 9) * mm.wander) * RAD, curl = r.normal(0, 12 * mm.wander) * RAD / L;
         const step = 0.004 * s; let n = Math.max(4, Math.floor(L / step)), u = N.unit(u0), reached = false; const pts = [], nrm = [];
+        // joined braids: a card is the hair of its braid's patch, long enough to be pulled all the way into the braid
+        if (gS) n = Math.max(n, Math.min(Math.floor(0.24 * s / step), Math.floor(1.3 * nearestOf(gS, H.onScalp(u, 0.0))[1] / step) + 3));
         for (let b = 0; b < 3; b++) { // start a little behind the seed, toward the hairline
           const p_ = H.onScalp(u, 0.0); let d_ = combDir(X, p_);
           if (gather) {
-            const gb_ = nearestOf(gather, p_)[0], nn_ = N.unit(sub(p_, H.C)); let tg_ = sub(gb_, p_); tg_ = sub(tg_, mul(nn_, N.dot(tg_, nn_)));
+            const gb_ = nearestOf(gS || gather, p_)[0], nn_ = N.unit(sub(p_, H.C)); let tg_ = sub(gb_, p_); tg_ = sub(tg_, mul(nn_, N.dot(tg_, nn_)));
             const l_ = N.norm(tg_) + 1e-9; d_ = [0.15 * d_[0] + 0.85 * tg_[0] / l_, 0.15 * d_[1] + 0.85 * tg_[1] / l_, 0.15 * d_[2] + 0.85 * tg_[2] / l_];
           }
           const dl = N.norm(d_) + 1e-9, q_ = sub(p_, mul(d_, 1 / dl * 0.004 * s)), ub = N.unit(sub(q_, H.C)), [azb, elb] = azEl(ub[0], ub[1], ub[2]);
@@ -118,13 +122,13 @@
           const p = H.onSkin(u, 0.0), nn = N.unit(sub(p, H.C)); pts.push(p); nrm.push(nn);
           let d = combDir(X, p);
           if (gather) {
-            const [gb, dist] = nearestOf(gather, p); if (dist < 0.016 * s) { reached = true; break; }
+            const [gb, dist, gi] = nearestOf(gS || gather, p); if (dist < (gS ? join : 0.016 * s)) { reached = true; if (gS) { pts.push(gather[gi].slice()); nrm.push(N.unit(sub(gather[gi], H.C))); } break; } // joined: the card ends inside the braid itself
             let tg = sub(gb, p); tg = sub(tg, mul(nn, N.dot(tg, nn))); const tl = N.norm(tg) + 1e-9; tg = [tg[0] / tl, tg[1] / tl, tg[2] / tl];
             d = add(mul(d, 1 - 0.85), mul(tg, 0.85)); const dl = N.norm(d) + 1e-9; d = [d[0] / dl, d[1] / dl, d[2] / dl];
           }
           const a = ang + curl * k * step, bb = N.cross(nn, d); d = add(mul(d, Math.cos(a)), mul(bb, Math.sin(a)));
           const q = add(p, mul(d, step)); u = N.unit(sub(q, H.C)); const [azq, elq] = azEl(u[0], u[1], u[2]);
-          if (elq < hairlineThr(azq, style, adj) - 2) break;
+          if (elq < hairlineThr(azq, style, adj) - 2 && !(gS && nearestOf(gS, q)[1] < 0.03 * s)) break; // joined: hair near its braid goes on into it, below the hairline too
         }
         if (pts.length < 4) continue;
         let P = N.fromRows(pts); const Nn = N.fromRows(nrm), m = pts.length, t = linspace(0, 1, m), w = new Float64Array(m), lift = new Float64Array(m);
@@ -133,6 +137,7 @@
           w[i] = gather ? w0 * (0.8 + 0.2 * sw) * (reached ? 1 - 0.45 * t[i] : (1 - t[i]) ** 0.4) + 0.0002 * s : w0 * (0.75 + 0.25 * sw) * (1 - t[i]) ** 0.65 + 0.0002 * s;
           lift[i] = off * Math.min(1, 0.9 + t[i] * 6) * (1 - 0.5 * t[i]) + arch * s * Math.sin(Math.PI * t[i]);
         }
+        if (join && reached) lift[m - 1] = 0; // its last point is already in the braid, not on the skin
         const mg = H.margins(P, style, adj);
         if (opt.edgeTaper === false) { // fine edge hairs keep to the slope
           for (let i = 0; i < m; i++) { const dm = Math.max(mg[i], 0) * RAD * norm3(P[i * 3] - H.C[0], P[i * 3 + 1] - H.C[1], P[i * 3 + 2] - H.C[2]); lift[i] = Math.min(lift[i], 0.2 * dm + 0.0002 * s); }
@@ -153,7 +158,7 @@
       }
     }
   }
-  function nearestOf(list, p) { let best = 0, bd = Infinity; list.forEach((g, i) => { const d = norm3(g[0] - p[0], g[1] - p[1], g[2] - p[2]); if (d < bd) { bd = d; best = i; } }); return [list[best], bd]; }
+  function nearestOf(list, p) { let best = 0, bd = Infinity; list.forEach((g, i) => { const d = norm3(g[0] - p[0], g[1] - p[1], g[2] - p[2]); if (d < bd) { bd = d; best = i; } }); return [list[best], bd, best]; }
 
   // ---------- a bun's coil (hairgen.bun): only its base and axis are used; the coil itself is not in the game hair ----------
   function bun(X, az, el, side, Rr) {
@@ -224,14 +229,24 @@
   }
   // a three-strand braid (hairtex.ribbon_braid): a dark middle and three strand tubes; the strands' ribbons, the
   // braid's root and its tuft are drawn for their random numbers (the game hair keeps the tubes)
+  // a braid's centre line: its run along the head (lead), then hanging (no randomness: the top's cards are aimed at it first)
+  function braidPath(X, start, length, away, lead) {
+    const Ph = hangPath(X, start, length, away, 0.012);
+    return lead && lead.length ? clearEars(X, N.smoothPath(N.concat([Float64Array.from([].concat(...lead)), Ph]), 2)) : Ph;
+  }
   function ribbonBraid(X, start, length, away, width, lead) {
     const H = X.H, s = X.s, rng = X.rng, pitch = 0.026; X.cur = "braid";
-    const Ph = hangPath(X, start, length, away, 0.012), P = lead && lead.length ? clearEars(X, N.smoothPath(N.concat([Float64Array.from([].concat(...lead)), Ph]), 2)) : Ph, n = P.length / 3, up = P.map((x, i) => x - H.C[i % 3]), [T, Nn, B] = frames(P, up), t = linspace(0, 1, n), ss = N.arcLength(P);
-    const taper = Float64Array.from(t, x => (1 - 0.35 * x) * width);
-    tubeRec(X, P, taper.map(x => 0.0035 * s * x), taper.map(x => 0.0035 * s * x));
+    const P = braidPath(X, start, length, away, lead), n = P.length / 3, up = P.map((x, i) => x - H.C[i % 3]), [T, Nn, B] = frames(P, up), t = linspace(0, 1, n), ss = N.arcLength(P);
+    const J = X.game.braid_join && BRK !== "braidglued", nl = Math.max(lead && lead.length ? lead.length : 0, 5);
+    // joined: where the hair gathers into it the braid's footprint is wider than the braid (Joel 16 Dec: "the connection
+    // point is slightly larger footprint than the braid"), and lies flat on the head, narrowing to the braid as it leaves
+    const ne = lead && lead.length ? lead.length : 0, grow = i => !J ? 1 : i < ne ? 0.5 + 0.95 * Math.sin(0.5 * Math.PI * i / ne) : 1 + 0.45 * Math.cos(0.5 * Math.PI * Math.min(1, (i - ne) / 6)) ** 2, // under the hair it starts small; widest where it comes out of the hair
+      flat = i => !J ? 1 : 1 + 0.35 * Math.max(0, 1 - i / nl);
+    const taper = Float64Array.from(t, (x, i) => (1 - 0.35 * x) * width * grow(i));
+    tubeRec(X, P, taper.map((x, i) => 0.0035 * s * x * flat(i)), taper.map((x, i) => 0.0035 * s * x / flat(i)));
     for (let k = 0; k < 3; k++) {
       const ph = 2 * Math.PI * k / 3, Q = new Float64Array(n * 3), sr = taper.map(x => 0.0048 * s * x);
-      for (let i = 0; i < n; i++) { const arg = 2 * Math.PI * ss[i] / (pitch * s) + ph, lat = 0.0045 * s * Math.sin(arg) * taper[i], dep = 0.0024 * s * Math.sin(2 * arg) * taper[i]; for (let q = 0; q < 3; q++) Q[i * 3 + q] = P[i * 3 + q] + B[i * 3 + q] * lat + Nn[i * 3 + q] * dep; }
+      for (let i = 0; i < n; i++) { const arg = 2 * Math.PI * ss[i] / (pitch * s) + ph, lat = 0.0045 * s * Math.sin(arg) * taper[i] / grow(i), dep = 0.0024 * s * Math.sin(2 * arg) * taper[i] / grow(i); /* the strands keep their plait; only their thickness widens at the join */ for (let q = 0; q < 3; q++) Q[i * 3 + q] = P[i * 3 + q] + B[i * 3 + q] * lat + Nn[i * 3 + q] * dep; }
       tubeRec(X, Q, sr, sr.map(x => x * 0.75));
       const [, Ns, Bs] = frames(Q, Nn);
       for (let j = 0; j < 4; j++) {
@@ -240,7 +255,7 @@
         ribbon(X, Rp, Float64Array.from(t, (x, i) => sr[i] * f * (0.6 + 0.4 * Math.sin(0.5 * Math.PI * Math.min(x * 6, 1)))), 0.0004 * s); rng.standardNormal();
       }
     }
-    braidRoot(X, P, T, width);
+    if (!J) braidRoot(X, P, T, width); // joined: the top's own hair runs into the braid instead of a patch and a tie at its root
     tie(X, P, T, Nn, n - 1, 0.006);
     const e = N.row(P, n - 1), Te = N.row(T, n - 1), Ne = N.row(Nn, n - 1), Be = N.row(B, n - 1);
     for (let k = 0; k < 10; k++) {
@@ -373,12 +388,39 @@
     const gens = {}; for (const a of AREAS) gens[a] = R.defaultRng(BRK === "sharedseed" ? [st.seed, 0] : [st.seed, N.crc32(a), st.area[a].seed]);
     const areaFn = u0 => { const a = areaOf(u0); return [gens[a], st.area[a], a]; };
     const bases = (st.buns || []).map(b => bun(X, b.around, b.up, b.side, 0.024 * (b.size || 1.0)));
+    const startOf = (d, drop) => {
+      if ("bun" in d) { const [base] = bases[d.bun], side = st.buns[d.bun].side; return [add(base, mul([-0.01, side * 0.004, -drop], s)), side, base]; }
+      const side = d.side || 1; return [H.onScalp(knotDir(d.around, d.up, side), 0.006 * s), side, null];
+    };
+    // joined braids (Joel 16 Dec, "looks glued on"): the run along the head lies down in the hair, not on top of it
+    const J = game.braid_join && BRK !== "braidglued", leadLift = (J ? 0.0065 : 0.0105) * s;
+    const braidPlans = (st.braids || []).map(br => {
+      const [p0, side] = startOf(br, 0.022), front = !("bun" in br) && br.around < 90;
+      const back = !("bun" in br) && br.around >= 160 && BRK !== "backbraidside"; // a braid from the back of the head hangs straight down the back
+      // a braid with a rise starts that many degrees higher up the head, plaited flat along the scalp down to where it
+      // falls, so the hair goes into it from above (not a braid stuck on below the hair)
+      const lead = [];
+      if (br.rise && !("bun" in br) && BRK !== "braidlow") { const m = Math.max(3, Math.round(br.rise / 2)); for (let k = 0; k < m; k++) lead.push(H.onSkin(knotDir(br.around, br.up + br.rise * (1 - k / m), side), J ? (0.003 + 0.0035 * k / m) * s : leadLift)); } // joined: it starts under the top's hair and comes out of it
+      // a raised braid that would fall over the ear is combed on back and down along the head to behind the ear first,
+      // then hangs close to the head, not swung out sideways (Joel 16 Dec: no braid standing off the head by the ear)
+      let start = p0;
+      if (lead.length && !front && !back && BRK !== "braidoverear") {
+        let uu = N.unit(sub(p0, H.C)), [a0] = azEl(uu[0], uu[1], uu[2]);
+        if (a0 < 118) { lead.push(H.onSkin(uu, leadLift)); for (let k = 0; k < 40 && a0 < 118; k++) { const bk = N.unit(sub([-1, 0, 0], mul(uu, -uu[0])), 1e-9), dn = N.unit(sub([0, 0, -1], mul(uu, -uu[2])), 1e-9); uu = N.unit(add(uu, mul(N.unit(add(bk, mul(dn, 0.35)), 1e-9), 0.04))); lead.push(H.onSkin(uu, leadLift)); [a0] = azEl(uu[0], uu[1], uu[2]); } start = lead.pop(); }
+      }
+      const raised = lead.length && BRK !== "braidoverear";
+      const away = front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : raised ? [-0.5, side * 0.12, 0.0] : [-0.3, side * 0.6, 0.0];
+      return { br, start, side, front, back, raised, lead, away, path: J && !("bun" in br) ? braidPath(X, start, br.length * s, away, lead) : null };
+    });
     // the top is combed toward its buns; with no buns and no loose locks, toward the braids' roots (the hair goes into the braids)
     const plaited = !bases.length && !st.locks.on && BRK !== "braidnogather" ? (st.braids || []).filter(d => !("bun" in d)).map(d => H.onScalp(knotDir(d.around, d.up + (BRK === "braidlow" ? 0 : d.rise || 0), d.side || 1), 0.006 * s)) : [];
-    const gather = bases.length ? bases.map(b => b[0]) : plaited.length ? plaited : null;
+    // joined: each card is pulled to the nearest point of its own braid's run along the head and on into the braid where it
+    // leaves the head (each braid owns the patch of scalp nearest it; the hair from the sides feeds every cross on the head)
+    const joinRun = J && plaited.length ? [].concat(...braidPlans.filter(b => b.path).map(b => { const o = []; for (let k = 0; k < Math.min(b.path.length / 3, b.lead.length + 4); k++) o.push(N.row(b.path, k)); return o; })) : null;
+    const gather = bases.length ? bases.map(b => b[0]) : joinRun ? joinRun : plaited.length ? plaited : null;
     const bodyFn = st.locks.on ? (u => crownBody(H, u)) : null;
     // the short top's cards: two layers, at the game's density
-    const top = { nLayers: 2, density: game.cap_density, lenRange: [0.07, 0.15], wRange: [0.012, 0.03], baseLift: 0.0055 * th, gather, areaFn, bodyFn };
+    const top = { nLayers: 2, density: game.cap_density, lenRange: [0.07, 0.15], wRange: [0.012, 0.03], baseLift: 0.0055 * th, gather, areaFn, bodyFn, join: joinRun ? 0.005 * s : 0 };
     X.cur = "cap"; scalpRibbons(X, top);
     if (game.cap_low_band) { // a band of extra short cards rooted just inside the low hairline (behind the ears, the nape)
       const b = game.cap_low_band, U = N.fibonacci(8000), keep = [];
@@ -388,26 +430,8 @@
     }
     if (st.fringe && st.fringe.on && BRK !== "nofringe") { const f = st.fringe; fringe(X, R.defaultRng([st.seed, 7, st.area.fringe.seed]), f.count | 0, 0.004 - 0.02 * (f.length - 1.0), f.sweep || 0); }
     bases.forEach(([base, ax], i) => bunRibbons(X, base, ax, 0.025 * (st.buns[i].size || 1.0)));
-    const startOf = (d, drop) => {
-      if ("bun" in d) { const [base] = bases[d.bun], side = st.buns[d.bun].side; return [add(base, mul([-0.01, side * 0.004, -drop], s)), side, base]; }
-      const side = d.side || 1; return [H.onScalp(knotDir(d.around, d.up, side), 0.006 * s), side, null];
-    };
-    for (const br of st.braids || []) {
-      const [p0, side] = startOf(br, 0.022), front = !("bun" in br) && br.around < 90;
-      const back = !("bun" in br) && br.around >= 160 && BRK !== "backbraidside"; // a braid from the back of the head hangs straight down the back
-      // a braid with a rise starts that many degrees higher up the head, plaited flat along the scalp down to where it
-      // falls, so the hair goes into it from above (not a braid stuck on below the hair)
-      const lead = [];
-      if (br.rise && !("bun" in br) && BRK !== "braidlow") { const m = Math.max(3, Math.round(br.rise / 2)); for (let k = 0; k < m; k++) lead.push(H.onSkin(knotDir(br.around, br.up + br.rise * (1 - k / m), side), 0.0105 * s)); }
-      // a raised braid that would fall over the ear is combed on back and down along the head to behind the ear first,
-      // then hangs close to the head, not swung out sideways (Joel 16 Dec: no braid standing off the head by the ear)
-      let start = p0;
-      if (lead.length && !front && !back && BRK !== "braidoverear") {
-        let uu = N.unit(sub(p0, H.C)), [a0] = azEl(uu[0], uu[1], uu[2]);
-        if (a0 < 118) { lead.push(H.onSkin(uu, 0.0105 * s)); for (let k = 0; k < 40 && a0 < 118; k++) { const bk = N.unit(sub([-1, 0, 0], mul(uu, -uu[0])), 1e-9), dn = N.unit(sub([0, 0, -1], mul(uu, -uu[2])), 1e-9); uu = N.unit(add(uu, mul(N.unit(add(bk, mul(dn, 0.35)), 1e-9), 0.04))); lead.push(H.onSkin(uu, 0.0105 * s)); [a0] = azEl(uu[0], uu[1], uu[2]); } start = lead.pop(); }
-      }
-      const raised = lead.length && BRK !== "braidoverear";
-      ribbonBraid(X, start, br.length * s, front ? [0.5, side * 0.5, 0.0] : back ? [-0.8, 0.0, 0.0] : raised ? [-0.5, side * 0.12, 0.0] : [-0.3, side * 0.6, 0.0], br.size || 1.0, lead);
+    for (const { br, start, lead, away } of braidPlans) {
+      ribbonBraid(X, start, br.length * s, away, br.size || 1.0, lead);
     }
     for (const tl of st.tails || []) {
       let [p0, , base] = startOf(tl, 0.0); if (base) p0 = add(base, mul([-0.022, 0.0, -0.004], s));
