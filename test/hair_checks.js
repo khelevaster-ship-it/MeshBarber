@@ -33,7 +33,7 @@ const BREAKS = {
   nofringe: "the mop's fringe left out", fringelow: "the fringe let down past the brows", braidnogather: "the top not combed into the two braids", lockfront: "the pushed-back locks rooted at the face too",
   noropes: "the locks' ropes left out", ropeface: "the front ropes left hanging over the face", backbraidside: "the back braid hung off to one side",
   thinsix: "thin braids built with six sides", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only",
-  braidlow: "the small braids started low, stuck on below the hair", earclip: "braids let hang through the ear", ropeheavy: "rope locks built as heavy as braids (too few fit)",
+  braidlow: "the small braids started low, stuck on below the hair", nogravity: "braid tips left pointing the way the braid's last stretch ran (sideways in the air)", earclip: "hair let run through the ear", ropeheavy: "rope locks built as heavy as braids (too few fit)",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
 module.exports = { BREAKS };
@@ -190,6 +190,41 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
   const r = lib.rope_locks, H = r.H, br = r.H.v[LM.points.brow * 3 + 2], ropes = r.rec.filter(x => x.kind === "rope_tube"); let face = 0;
   ropes.forEach(x => { for (let i = 0; i < x.P.length; i += 3) { const ax = x.P[i] - H.C[0], ay = Math.abs(x.P[i + 1] - H.C[1]); if (x.P[i + 2] < br && ax > 0 && ay < 0.5 * ax + 0.02 * H.scale) face++; } });
   check('"Locks": a full head of them (seventy or more), none hanging over the face, within the budget', ropes.length >= 70 && face === 0 && r.headTris <= CA.HEAD_BUDGET, ropes.length + " ropes, " + face + " rope points over the face, " + r.headTris + " triangles");
+}
+// the ears and gravity, over every style on its own head (Joel 16 Dec: no hair through an ear, no braid defying gravity)
+function earsAndGravity(r) {
+  const H = r.H, V = H.v, Nn = H.n, sc = H.scale, EI = LM.ear_wide_l.concat(LM.ear_wide_r), out = { ear: [], air: [] };
+  const skin = (x, y, z) => { const j = H.nearestBody(x, y, z); return (x - V[j * 3]) * Nn[j * 3] + (y - V[j * 3 + 1]) * Nn[j * 3 + 1] + (z - V[j * 3 + 2]) * Nn[j * 3 + 2]; };
+  r.rec.forEach((x, ri) => {
+    const k = x.kind, n = x.P.length / 3; if (/^(cap|ring|bun|beard|mous|lip)/.test(k)) return;
+    for (let i = 0; i < n; i++) { // a hair point behind the ear's skin, within 8 mm of it: through the ear
+      let bd = Infinity, bj = -1; for (const j of EI) { const d = Math.hypot(x.P[i * 3] - V[j * 3], x.P[i * 3 + 1] - V[j * 3 + 1], x.P[i * 3 + 2] - V[j * 3 + 2]); if (d < bd) { bd = d; bj = j; } }
+      if (bd < 0.008 * sc && (x.P[i * 3] - V[bj * 3]) * Nn[bj * 3] + (x.P[i * 3 + 1] - V[bj * 3 + 1]) * Nn[bj * 3 + 1] + (x.P[i * 3 + 2] - V[bj * 3 + 2]) * Nn[bj * 3 + 2] < 0.6 * x.w[Math.min(i, x.w.length - 1)]) { out.ear.push(k); break; }
+    }
+    // a hanging braid's middle line, a rope or a tail: over 20 mm stretches off the body (18 mm or more), never rising
+    // and never more sideways than down
+    const main = (k === "braid_tube" && n > 2 && r.rec[ri + 1] && r.rec[ri + 1].kind === "braid_tube" && (!r.rec[ri - 1] || r.rec[ri - 1].kind !== "braid_tube")) || k === "rope_tube" || k === "tail_tube";
+    if (!main) return;
+    const al = [0]; for (let i = 1; i < n; i++) al.push(al[i - 1] + Math.hypot(x.P[i * 3] - x.P[i * 3 - 3], x.P[i * 3 + 1] - x.P[i * 3 - 2], x.P[i * 3 + 2] - x.P[i * 3 - 1]));
+    for (let i = 0, j = 0; i < n; i++) {
+      while (j < n - 1 && al[j] - al[i] < 0.02 * sc) j++; if (al[j] - al[i] < 0.015 * sc) break;
+      if (!(skin(x.P[j * 3], x.P[j * 3 + 1], x.P[j * 3 + 2]) > 0.018 * sc && x.P[j * 3 + 2] < H.C[2] - 0.02 * sc)) continue;
+      const dz = x.P[j * 3 + 2] - x.P[i * 3 + 2], h = Math.hypot(x.P[j * 3] - x.P[i * 3], x.P[j * 3 + 1] - x.P[i * 3 + 1]);
+      if (dz > 0.001 * sc || h > -dz) { out.air.push(k); break; }
+    }
+  });
+  return out;
+}
+{
+  const seen = [], held = [];
+  for (const s of M.STYLES) {
+    const r = s.library ? lib[s.id] : M.make(head(A[s.id].head), s, LM, s.for[0]), g = earsAndGravity(r);
+    if (g.ear.length) (s.library ? seen : held).push(s.name + ": " + g.ear.length + " pieces through the ear");
+    if (g.air.length) seen.push(s.name + ": " + g.air.length + " pieces sideways or rising in the air");
+    const off = ((r.info && r.info.tipDirs) || []).filter(d => -d[2] < Math.cos(41 * Math.PI / 180)).length; if (off) seen.push(s.name + ": " + off + " braid tips pointing sideways");
+  }
+  check("every library style: no hair through an ear; every hanging braid, rope and tail falls, and every braid tip hangs down", !seen.length, seen.join("; ") || M.STYLES.length + " styles checked");
+  check("the approved styles keep the ear rule held off until the owner looks (their hair is unchanged)", M.STYLES.filter(s => !s.library).every(s => s.held.ear_clear === 0), held.join("; ") || "none through an ear");
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));

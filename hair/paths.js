@@ -33,29 +33,39 @@
     const m = N.norm(d) + 1e-9; return [d[0] / m, d[1] / m, d[2] / m];
   }
   // a path hanging from start under gravity, kept clear off the body, smoothed (hairtex.hang_path)
-  function hangPath(X, start, length, away, clear, step) {
+  function hangPath(X, start, length, away, clear, step, earMode) {
     step = step || 0.004; const s = X.s, n = Math.floor(length / (step * s)) + 2, P = [start.slice()];
     for (let i = 1; i < n; i++) {
       let q = add(P[i - 1], [0 * step * s, 0 * step * s, -1.0 * step * s]);
       if (away) q = add(q, mul(away, 0.0015 * s * Math.max(0, 1 - i / 12)));
       P.push(X.H.pushOne(q, clear * s));
     }
-    return clearEars(X, N.smoothPath(N.fromRows(P), 4));
+    return clearEars(X, N.smoothPath(N.fromRows(P), 4), earMode, earMode ? fillN(P.length, 0.005 * s) : null);
   }
-  // a hanging braid, tail or rope never runs through an ear: a point near the ear is moved back behind it (as hair is
-  // tucked behind the ear), and the path smoothed again; a path that never comes near an ear is left exactly as it was
-  function clearEars(X, P) { // clear of the ear by 9 mm at the path's middle (a braid's plaits reach 7 mm out)
+  // the ears (Joel 16 Dec: no hair through an ear). A hanging braid, tail or rope is moved back behind the ear, as hair
+  // is tucked behind it ("behind"); a lock or rope laid over the head lies over the ear, off its skin ("over"). A path
+  // that never comes near an ear is left exactly as it was.
+  function earPoints(X) {
+    if (!X.ears) { const V = X.H.v, nn = X.H.n; X.ears = X.LM.ear_wide_l.concat(X.LM.ear_wide_r).map(i => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2], nn[i * 3], nn[i * 3 + 1], nn[i * 3 + 2]]); }
+    return X.ears;
+  }
+  function clearEars(X, P, mode, w) { // behind: 9 mm from the ear at the path's middle (a braid's plaits reach 7 mm out)
     if (BRK === "earclip" || !X.LM || !X.LM.ear_wide_l) return P;
-    if (!X.ears) { const V = X.H.v; X.ears = X.LM.ear_wide_l.concat(X.LM.ear_wide_r).map(i => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]); }
-    const s = X.s, need = 0.009 * s, n = P.length / 3; let moved = false; const Q = Float64Array.from(P);
+    const E = earPoints(X), s = X.s, n = P.length / 3; let moved = false; const Q = Float64Array.from(P);
     for (let i = 0; i < n; i++) {
-      for (let it = 0; it < 6; it++) {
-        let bd = Infinity; for (const e of X.ears) { const d = Math.hypot(Q[i * 3] - e[0], Q[i * 3 + 1] - e[1], Q[i * 3 + 2] - e[2]); if (d < bd) bd = d; }
-        if (bd >= need) break;
-        Q[i * 3] -= need - bd + 0.001 * s; moved = true;
+      for (let it = 0; it < 8; it++) {
+        let bd = Infinity, be = null; for (const e of E) { const d = Math.hypot(Q[i * 3] - e[0], Q[i * 3 + 1] - e[1], Q[i * 3 + 2] - e[2]); if (d < bd) { bd = d; be = e; } }
+        if (mode === "over") { // off the ear's skin by the hair's own half width and 2 mm, along the ear's outward normal
+          const need = (w ? w[Math.min(i, w.length - 1)] : 0) + 0.002 * s; if (bd > 0.012 * s) break;
+          const sg = (Q[i * 3] - be[0]) * be[3] + (Q[i * 3 + 1] - be[1]) * be[4] + (Q[i * 3 + 2] - be[2]) * be[5]; if (sg >= need) break;
+          for (let q = 0; q < 3; q++) Q[i * 3 + q] += be[3 + q] * (need - sg + 0.0005 * s); moved = true;
+        } else {
+          const need = 0.009 * s; if (bd >= need) break;
+          Q[i * 3] -= need - bd + 0.001 * s; moved = true;
+        }
       }
     }
-    return moved ? N.smoothPath(Q, 2) : P;
+    return moved ? (mode === "over" ? Q : N.smoothPath(Q, 2)) : P;
   }
 
   // ---------- the recorder: each strand maker's path, kind, half width and lift ----------
@@ -298,6 +308,7 @@
         const gr = smooth(clip(ss[i] / (0.06 * s), 0, 1)); w[i] = lockR * s * wk * (0.06 + 0.94 * gr) * (1 - t[i]) ** 0.55 + 0.0003 * s;
         w[i] = w[i] * (1 - kk[i]) + Math.min(w[i], cap[i]) * kk[i];
       }
+      if (X.game.ear_clear) P = clearEars(X, P, "over", w); // a lock lies over the ear, never through it
       rec(X, tag === "locks" ? "locks" : "locks_in", P, w, new Float64Array(m)); // the lock's coat of strands is laid by the cards
     }
   }
@@ -340,12 +351,19 @@
       // forward of the ears a rope is swept back off the face before it falls
       const away = az < 80 ? add(mul([-1, 0, 0], 1.2), mul([0, Math.sign(u[1]) || 1, 0], 0.6)) : out;
       const len = Math.max(0.04 * s, p0[2] - zEnd - (az / 180) * 0.04 * s + rng.uniform(-0.02, 0.02) * s), sz = (rp.size || 1) * rng.uniform(0.85, 1.15);
-      // a rope rooted forward of the ears is first laid back along the scalp, clear of the face, before it falls
+      // a rope rooted forward of the ears is first laid back along the scalp, clear of the face, in one smooth sweep to
+      // behind the ear, before it falls (no corner, no stub standing off the head)
       const lead = [];
-      if (az < 80 && BRK !== "ropeface") { let uu = u; const sd = Math.sign(u[1]) || 1; for (let k = 0; k < 10; k++) { uu = N.unit(add(uu, mul([-1, sd * 0.5, -0.15], 0.06))); lead.push(H.onScalp(uu, 0.005 * s)); const [a2] = azEl(uu[0], uu[1], uu[2]); if (a2 > 95) break; } }
-      const st0 = lead.length ? lead[lead.length - 1] : p0, Ph = hangPath(X, st0, len, away, 0.0045 + 0.0015 * Math.max(0, el / 90), 0.005);
-      const P = lead.length ? N.smoothPath(N.concat([Float64Array.from([].concat(p0, ...lead.slice(0, -1))), Ph]), 2) : Ph, m = P.length / 3, t = linspace(0, 1, m);
+      if (az < 80 && BRK !== "ropeface") {
+        const sd = Math.sign(u[1]) || 1, tEl = Math.min(el, 12) * RAD, tAz = 122 * RAD, tgt = [Math.cos(tAz) * Math.cos(tEl), sd * Math.sin(tAz) * Math.cos(tEl), Math.sin(tEl)];
+        const ang = Math.acos(clip(u[0] * tgt[0] + u[1] * tgt[1] + u[2] * tgt[2], -1, 1)), m = Math.max(4, Math.ceil(ang / (5 * RAD)));
+        for (let k = 1; k <= m; k++) { const f = k / m, a1 = Math.sin((1 - f) * ang) / Math.sin(ang), a2 = Math.sin(f * ang) / Math.sin(ang); lead.push(H.onSkin(N.unit(add(mul(u, a1), mul(tgt, a2))), 0.007 * s)); }
+      }
+      const st0 = lead.length ? lead[lead.length - 1] : p0, Ph = hangPath(X, st0, Math.max(0.04 * s, len - (p0[2] - st0[2])), lead.length ? [-1, 0, 0] : away, 0.0045 + 0.0015 * Math.max(0, el / 90), 0.005, "over");
+      let P = lead.length ? N.smoothPath(N.concat([Float64Array.from([].concat(p0, ...lead.slice(0, -1))), Ph]), 3) : Ph;
+      const m = P.length / 3, t = linspace(0, 1, m);
       const w = Float64Array.from(t, x => 0.0042 * s * sz * (1 - 0.3 * x) * (0.55 + 0.45 * Math.min(1, x * 8)));
+      P = clearEars(X, P, "over", w); // where a rope passes the ear it lies over it, never through it
       tubeRec(X, P, w, w);
     }
     X.cur = "cap";
