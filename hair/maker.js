@@ -11,7 +11,7 @@
   // the built-in styles: the four approved cast styles, then the library (each library style marked so)
   // the approved cast styles were made before the ear rule; the owner turned it on for them too (16 Dec 2026), so it
   // is one of the rules their approved version was made without (checked against the approved print with it held off)
-  const STYLES = CAST.map(s => Object.assign({}, s, { approved_as: Object.assign({ ear_clear: 0, braid_join: 0 }, s.approved_as) })).concat(LIB.map(s => Object.assign({ held: {}, approved_as: {}, library: true }, s)));
+  const STYLES = CAST.map(s => Object.assign({}, s, { approved_as: Object.assign({ ear_clear: 0, braid_join: 0, beard_natural: 0 }, s.approved_as) })).concat(LIB.map(s => Object.assign({ held: {}, approved_as: {}, library: true }, s)));
   if (BRK0 === "bothsexes") STYLES.find(s => s.id === "rough_crop").for.push("woman"); // break: a man's style offered to women
   if (BRK0 === "lockssplit") STYLES.find(s => s.id === "rope_locks").for = ["man"]; // break: locks kept from women
 

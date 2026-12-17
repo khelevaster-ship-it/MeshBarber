@@ -444,12 +444,17 @@
       locks(X, R.defaultRng([st.seed, 61]), lz + 0.02 * s, sp, 0.0075 * lk.width, { lift: 0.4, backExtra: lk.back_extra === undefined ? 0.06 : lk.back_extra, offScale: 0.55, tag: "locks_in", from: lk.from || 0 });
     }
     if (st.beard && st.beard.on) {
-      const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop, shape: bd.shape || "full" };
+      const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop, shape: bd.shape || "full", natural: !!game.beard_natural && BRK !== "beardstiff" };
       if (badj.line !== "natural") throw new Error("the trimmed (manicured) beard line is not in the game hair yet");
       const layer = BD.rootLayer(H, badj, game, N.isoClip); X.rec.push({ kind: "beard_shell", P: layer.V, F: layer.F, w: null, lift: null });
-      const brng = R.defaultRng([st.seed, 55]), length = Math.max(bd.length, 0.02), cr = BD.corePath(H, badj, length);
+      const brng = R.defaultRng([st.seed, 55]), length = Math.max(bd.length, 0.02);
+      // natural: a short beard (under 6 cm) has no hidden core; its locks lie on the root layer, so no lump shows at the chin
+      const cr = badj.natural && length < 0.06 && BRK !== "shortcore" ? null : BD.corePath(H, badj, length);
       if (cr) rec(X, "beard_core_tube", cr.P, cr.w, cr.h);
       for (const lk of BD.lockPaths(H, badj, brng, length, cr, 0.0075 * game.beard_spacing)) rec(X, "beard", lk.P, lk.w, new Float64Array(lk.w.length));
+      // natural beards (the owner's go, 16 Dec): sparse short wisps across the cheek line and the neckline, so the
+      // beard fades out into the skin instead of ending in a drawn edge
+      if (badj.natural && badj.shape === "full" && BRK !== "nowisps") for (const lk of BD.wispPaths(H, badj, R.defaultRng([st.seed, 57]))) rec(X, "beard_wisp", lk.P, lk.w, new Float64Array(lk.w.length));
       if (game.mous_n) throw new Error("moustache hairs (mous_n) are not in the game hair");
     }
     return X.rec;

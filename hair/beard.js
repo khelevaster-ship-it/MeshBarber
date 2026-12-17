@@ -37,7 +37,11 @@
     if (adj.shape === "mous_chin" && BRK !== "chinwide") top = Math.min(top, f.cy * 1.45 - ay); // moustache and chin: no cheeks, only the band round the mouth and down the chin
     const gap = natural ? adj.lip_gap * s : 0, zr = z < f.mz ? 0.0068 * s + gap : natural ? 0.0040 * s : 0.0068 * s, yr = f.cy - 0.001 * s + (z < f.mz ? 0.6 * gap : 0.0);
     const lipm = Math.max((Math.sqrt((ay / yr) ** 2 + ((z - f.mz) / zr) ** 2) - 1) * 0.006 * s, (f.ch[0] - 0.012 * s) - x);
-    return Math.min(top, z - (f.ch[2] - 0.045 * s), x - sx, x - (f.ch[0] - 0.09 * s), lipm);
+    // the neckline: natural beards curve from just under the jaw's angle down to a point under the chin above the
+    // throat, as the hair grows; otherwise the old flat cut 45 mm under the chin
+    let neck = f.ch[2] - 0.045 * s;
+    if (adj.natural && BRK !== "flatneck") { const xa = f.ch[0] - 0.02 * s, u = clip((xa - x) / (xa - sx), 0, 1); neck = (f.ch[2] - 0.04 * s) + u ** 1.5 * ((f.mz - 0.03 * s) - (f.ch[2] - 0.04 * s)); }
+    return Math.min(top, z - neck, x - sx, x - (f.ch[0] - 0.09 * s), lipm);
   }
   // the game layer's margin: with the philtrum filled under a long nose and a sideburn band running up into the hair
   function gameMargin(H, p, adj, G) {
@@ -108,12 +112,13 @@
     if (BRK === "nobeardcore") return null;
     const f = face(H), s = f.s, v = H.v; let jw = 0;
     for (let i = 0; i < H.count; i++) if (H.body[i] && margin(H, N.row(v, i), adj) > 0) jw = Math.max(jw, Math.abs(v[i * 3 + 1]));
-    const n = 40, t = linspace(0, 1, n), L = length * s * 0.8, P = new Float64Array(n * 3), w = new Float64Array(n), h = new Float64Array(n);
+    const nat = adj.natural, k = nat ? Math.min(1, length / 0.12) : 1; // natural: the core is kept well inside the locks, however short the beard
+    const n = 40, t = linspace(0, 1, n), L = length * s * (nat ? 0.45 : 0.8), P = new Float64Array(n * 3), w = new Float64Array(n), h = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       P[i * 3] = f.ch[0] - 0.022 * s + 0.010 * s * Math.sin(Math.PI * t[i] * 0.8); P[i * 3 + 1] = 0; P[i * 3 + 2] = f.ch[2] - 0.012 * s - L * t[i];
       const top = smooth(clip(t[i] * L / (0.03 * s), 0, 1));
-      w[i] = jw * 0.62 * (1 - 0.45 * t[i] ** 1.2) * (1 - t[i]) ** 0.3 * (0.15 + 0.85 * top) + 0.002 * s;
-      h[i] = 0.011 * s * (1 - 0.35 * t[i]) * (1 - t[i]) ** 0.35 * (0.2 + 0.8 * top) + 0.002 * s;
+      w[i] = (nat ? 0.75 + 0.25 * k : 1) * jw * 0.62 * (1 - 0.45 * t[i] ** 1.2) * (1 - t[i]) ** 0.3 * (0.15 + 0.85 * top) + 0.002 * s;
+      h[i] = (nat ? 0.45 + 0.55 * k : 1) * 0.011 * s * (1 - 0.35 * t[i]) * (1 - t[i]) ** 0.35 * (0.2 + 0.8 * top) + 0.002 * s;
     }
     for (let i = 0; i < n; i++) for (let k = 0; k < 12; k++) {
       const bx = P[i * 3] - h[i], by = P[i * 3 + 1], bz = P[i * 3 + 2], j = H.nearestBody(bx, by, bz), sd = (bx - v[j * 3]) * H.n[j * 3] + (by - v[j * 3 + 1]) * H.n[j * 3 + 1] + (bz - v[j * 3 + 2]) * H.n[j * 3 + 2];
@@ -151,7 +156,9 @@
           const e = clip((zh - q[2]) / (0.04 * s), 0, 1); q = H.pushOne(q, (0.006 + 0.007 * smooth(e)) * s); // eases out over 4 cm (no shelf)
         }
         pts.push(q);
-        const stop = bottom + 0.03 * s * rng.random() + 0.012 * s * Math.min(1.0, (Math.abs(p[1]) / (0.05 * s)) ** 2);
+        const stop = adj.natural // natural: each lock ends at its own length, longest at the chin, so the end is ragged and tapers
+          ? bottom + Math.max(0.03, 0.25 * length) * s * rng.random() ** 0.7 + Math.max(0.012, 0.3 * length) * s * Math.min(1.0, (Math.abs(p[1]) / (0.05 * s)) ** 2)
+          : bottom + 0.03 * s * rng.random() + 0.012 * s * Math.min(1.0, (Math.abs(p[1]) / (0.05 * s)) ** 2);
         if (q[2] < stop) break;
       }
       if (pts.length < 5) continue;
@@ -169,6 +176,21 @@
     return out;
   }
 
+  // sparse short wisps rooted in a band across the beard's edge (from 2 mm outside it to 3 mm inside), combed the way the
+  // hair grows there: down on the cheek, down and back under the jaw. Fewer the farther out they root.
+  function wispPaths(H, adj, rng) {
+    const f = face(H), s = f.s, v = H.v, mg = margins(H, v, p => margin(H, p, adj)), idx = [], out = [];
+    for (let i = 0; i < H.count; i++) if (H.body[i] && mg[i] > -0.002 * s && mg[i] < 0.003 * s && v[i * 3 + 2] < f.br[2] - 0.02 * s && !(Math.abs(v[i * 3 + 1] - H.C[1]) < f.cyAbs * 1.6 && v[i * 3 + 2] > f.mz - 0.008 * s && v[i * 3] > f.ch[0] - 0.03 * s)) idx.push(i);
+    const seeds = N.poisson(N.take(v, idx), 0.003 * s, rng).map(j => idx[j]);
+    for (const si of seeds) {
+      if (rng.random() > clip(1 + mg[si] / (0.003 * s), 0.3, 1)) continue; // thinning out past the edge
+      const p = N.row(v, si), nn = N.row(H.n, si), under = nn[2] < -0.3, L = rng.uniform(0.005, 0.011) * s * (under ? 1.3 : 1), m = 6, P = new Float64Array(m * 3), w = new Float64Array(m);
+      let d = sub([under ? -0.6 : 0.15, 0, -1], mul(nn, N.dot([under ? -0.6 : 0.15, 0, -1], nn))); d = mul(d, 1 / (N.norm(d) + 1e-9));
+      for (let i = 0; i < m; i++) { const ti = i / (m - 1), q = H.pushOne(add(add(p, mul(nn, -0.001 * s)), mul(d, ti * L)), (0.0006 + 0.0012 * ti) * s); P.set(q, i * 3); w[i] = 0.0007 * s * (1 - 0.7 * ti) + 0.00015 * s; }
+      out.push({ P, w });
+    }
+    return out;
+  }
   // short cards lying on the root layer over the chin, cheeks, jaw and moustache, combed down: the face side of the
   // beard shows strands, not the plain solid; a moustache of 2-3 layers of arched cards, mirrored exactly
   function topCards(X, SV, SF, rng, put, cnt, card, faceOut) {
@@ -257,7 +279,7 @@
     return Math.round(1000 * (1 - cov / n)) / 10;
   }
 
-  const api = { face, margin, gameMargin, rootLayer, corePath, lockPaths, topCards, mousGap };
+  const api = { face, margin, gameMargin, rootLayer, corePath, lockPaths, wispPaths, topCards, mousGap };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberBeard = api;
 })(typeof window !== "undefined" ? window : null);
