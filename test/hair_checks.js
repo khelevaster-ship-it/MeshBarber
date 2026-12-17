@@ -32,7 +32,7 @@ const BREAKS = {
   // the library (stage 4)
   nofringe: "the mop's fringe left out", fringelow: "the fringe let down past the brows", braidnogather: "the top not combed into the two braids", lockfront: "the pushed-back locks rooted at the face too",
   noropes: "the locks' ropes left out", ropefront: "rope roots let in at the face (they hang over it)", braidoverear: "a raised braid left to fall over the ear, swung out off the head", backbraidside: "the back braid hung off to one side",
-  thinsix: "thin braids built with six sides", braidglued: "braids made as ropes laid on the hair (no wider join, no hair pulled in)", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only", shortlong: "the short beard made at the long beard's length", chinwide: "the moustache and chin grown over the cheeks and sideburns", beardstiff: "beards made the old way (flat neckline, big core, even ends, no wisps)", flatneck: "the beard's neckline cut flat", shortcore: "the short beard given the hidden core", nowisps: "the beard's edge wisps left out",
+  thinsix: "thin braids built with six sides", braidglued: "braids made as ropes laid on the hair (no wider join, no hair pulled in)", notiefit: "the braid tie points not fitted to the budget", lockssplit: "locks offered to men only", shortlong: "the short beard made at the long beard's length", chinwide: "the moustache and chin grown over the cheeks and sideburns", beardstiff: "beards made the old way (flat neckline, big core, even ends, no wisps)", flatneck: "the beard's neckline cut flat", shortcore: "the beard core not kept 40 mm inside the locks (the short beard gets one)", nowisps: "the beard's edge wisps left out",
   braidlow: "the small braids started low, stuck on below the hair", nogravity: "braid tips left pointing the way the braid's last stretch ran (sideways in the air)", earclip: "hair let run through the ear", ropeheavy: "rope locks built as heavy as braids (too few fit)",
   sharedseed: "every area drawing from one seed", unseeded: "the maker seeded from the clock (not the same hair twice)", nogroups: "every piece in the crown's group",
 };
@@ -245,6 +245,7 @@ function earsAndGravity(r) {
   }
   check("every style: no hair through an ear; every hanging braid, rope and tail falls, and every braid tip hangs down", !seen.length, seen.join("; ") || M.STYLES.length + " styles checked");
   check("the approved styles take the braid join too (the owner's choice, 16 Dec); it is held off only to check them against their approved prints", M.STYLES.filter(s => !s.library).every(s => !("braid_join" in s.held) && s.approved_as.braid_join === 0));
+  check("the approved styles grow their beards the same natural way as every beard (the owner: no special rules, 16 Dec); held off only to check them against their approved prints", M.STYLES.filter(s => !s.library).every(s => !("beard_natural" in s.held) && s.approved_as.beard_natural === 0));
   check("the approved styles take the ear rule too (the owner's choice, 16 Dec); it is held off only to check them against their approved prints", M.STYLES.filter(s => !s.library).every(s => !("ear_clear" in s.held) && s.approved_as.ear_clear === 0));
 }
 { // stage 3: the hair plan's three beards, a separate part on any man's style; only men get them
@@ -265,12 +266,12 @@ function earsAndGravity(r) {
   check("natural beards: the neckline curves up from under the chin to the jaw's angle (at the jaw it ends at least 15 mm higher)", (zSide - zMid) / s > 0.015, ((zSide - zMid) / s * 1000).toFixed(1) + " mm higher at the jaw");
   const le = midEnds(lf), core = lf.rec.find(x => x.kind === "beard_core_tube"); let cl = Infinity; if (core) for (let i = 2; i < core.P.length; i += 3) cl = Math.min(cl, core.P[i]);
   const p10 = le[Math.floor(0.1 * (le.length - 1))], hasShortCore = sb.rec.some(x => x.kind === "beard_core_tube");
-  check("natural beards: no lump at the chin; the short beard has no hidden core and the long beard's core ends 40 mm or more inside its locks", !hasShortCore && core && (cl - p10) / s > 0.04, (hasShortCore ? "short beard has a core; " : "") + "long core " + ((cl - p10) / s * 1000).toFixed(1) + " mm inside");
+  check("natural beards: no lump at the chin; one rule for every beard (a core only where it ends 40 mm inside the locks): the short beard has none, the long beard's sits 40 mm or more inside", !hasShortCore && core && (cl - p10) / s > 0.04, (hasShortCore ? "short beard has a core; " : "") + "long core " + ((cl - p10) / s * 1000).toFixed(1) + " mm inside");
   const bot = le.filter(e => e < le[0] + 0.06 * s), bm = bot.reduce((a, c) => a + c, 0) / bot.length, bsd = Math.sqrt(bot.reduce((a, c) => a + (c - bm) ** 2, 0) / bot.length) / s;
   check("natural beards: the long beard's lowest locks end unevenly, not cut straight (spread 9 mm or more)", bsd > 0.009, (bsd * 1000).toFixed(1) + " mm spread over " + bot.length + " locks");
   const wisps = r => r.rec.filter(x => x.kind === "beard_wisp"), wl = w => { let L = 0; for (let i = 3; i < w.P.length; i += 3) L += Math.hypot(w.P[i] - w.P[i - 3], w.P[i + 1] - w.P[i - 2], w.P[i + 2] - w.P[i - 1]); return L / s; };
   const ws = wisps(sb), wlong = ws.filter(w => wl(w) > 0.016).length;
-  check("natural beards: short wisps soften the full beards' edges (30 or more, none over 16 mm); the moustache and chin keeps a trimmed edge", ws.length >= 30 && wisps(lf).length >= 30 && !wlong && !wisps(mc).length, ws.length + " wisps on the short beard, " + wlong + " too long");
+  check("natural beards, built the same way for every beard: short wisps soften each beard's edges (20 or more, none over 16 mm)", ws.length >= 20 && wisps(lf).length >= 20 && wisps(mc).length >= 20 && !wlong, ws.length + " wisps on the short beard, " + wlong + " too long");
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));

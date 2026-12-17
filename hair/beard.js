@@ -112,8 +112,11 @@
     if (BRK === "nobeardcore") return null;
     const f = face(H), s = f.s, v = H.v; let jw = 0;
     for (let i = 0; i < H.count; i++) if (H.body[i] && margin(H, N.row(v, i), adj) > 0) jw = Math.max(jw, Math.abs(v[i * 3 + 1]));
-    const nat = adj.natural, k = nat ? Math.min(1, length / 0.12) : 1; // natural: the core is kept well inside the locks, however short the beard
-    const n = 40, t = linspace(0, 1, n), L = length * s * (nat ? 0.45 : 0.8), P = new Float64Array(n * 3), w = new Float64Array(n), h = new Float64Array(n);
+    // natural, one rule for every beard: the core ends at least 40 mm inside the locks (at most 45% of their length);
+    // a beard too short to hide one has none, so no lump shows at the chin
+    const nat = adj.natural, k = nat ? Math.min(1, length / 0.12) : 1, Ln = Math.min(0.45 * length, length - (BRK === "shortcore" ? 0 : 0.04));
+    if (nat && Ln < 0.01) return null;
+    const n = 40, t = linspace(0, 1, n), L = s * (nat ? Ln : 0.8 * length), P = new Float64Array(n * 3), w = new Float64Array(n), h = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       P[i * 3] = f.ch[0] - 0.022 * s + 0.010 * s * Math.sin(Math.PI * t[i] * 0.8); P[i * 3 + 1] = 0; P[i * 3 + 2] = f.ch[2] - 0.012 * s - L * t[i];
       const top = smooth(clip(t[i] * L / (0.03 * s), 0, 1));
