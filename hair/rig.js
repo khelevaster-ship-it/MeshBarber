@@ -1,27 +1,35 @@
-// The hair's own bones (plan stage 5): where hair hangs free of the head (tails, braids, long locks, long beards), a
-// few small bones in chains so an engine can swing it; everything else follows the head bone alone.
+// The hair's own bones (plan stage 5), laid out as the approved hair movement's rig was (stage 3, Reel F, approved
+// 27 Nov 2026: notes/hair_stage3/movement): a hair_root bone on the head bone and under it short chains where hair hangs
+// free, so an engine can swing it; everything else follows the head.
 // One rule for every style, no per-style settings:
-//   1. A piece hangs free below the hang line: the chin in front of the ears, the nape behind them (the head's own
-//      named points, so the line moves with every head). Its free part is from the first point after which it stays
-//      below that line. Free parts shorter than FREE_MIN (scaled with the head) stay on the head.
-//   2. A beard swings as one: its free parts make one chain. The head hair's free parts that all start within CLUSTER
-//      of each other (scaled) make a chain; past MAX_CHAINS (8, the beard's included) the two nearest chains merge.
-//   3. A chain gets one bone for every BONE_LEN of its length, 1 to 4; all chains together at most MAX_BONES (16):
-//      the chain with the most bones (then the longest) gives one up first.
-//   4. Each connected piece of the hair (a card, a tube) follows one hanging path whole: the path it was made from, if
-//      that hangs; else the one most of its points lie nearest; or the head bone alone if none is near it. Its points take the head bone above that path's free part and, along the free part, blend from the
-//      head bone into the chain's bones in turn (linear between the bones' middles), at most two at a time.
+//   1. Where a piece hangs free. Loose locks (and the locks style's ropes): below the mouth in front of the ears, below
+//      1.5 cm under the ears behind them (the back of the skull curves in under the ears). A beard: below the chin.
+//      Braids and tails: from 1 cm below their top, where they leave their tie. Shorter than FREE_MIN: on the head.
+//   2. The chains. Loose locks make at most four: the back fall's left and right halves (blended across 3 cm either side
+//      of the middle, so the back never splits) and the front locks left and right, front or back of the shoulders. A
+//      beard is one chain. Each braid and each tail is a chain (plaits starting within CLUSTER of each other).
+//   3. Bones: one for every BONE_LEN of a chain's length, 1 to 4 (front locks 3 at most; a tail at least 4, a beard
+//      at least 3, as approved); all chains at most 15 bones,
+//      with hair_root 16: the chain with the most bones (then the longest) gives one up first; past one bone each,
+//      the shortest chain's hair stays on the head.
+//   4. Weights: each connected piece of the hair (a card, a tube) follows one hanging strand whole: the strand it was
+//      made from, if that hangs; a card made from none follows the one most of its points lie nearest (or the head if
+//      none is near); a solid not made round a hanging strand (the top's shell, a knot, the beard's root layer) stays
+//      on the head. Down the strand's free part it blends from the head into the chain over BAND (5 cm), then is
+//      shared between the two bones whose middles it lies between. At most four weights a point, adding to 1.
 // Works in the hair's frame (x front, y left, z up, metres). Same hair in, same bones out (no randomness).
 (function rigSource(root) {
   "use strict";
   const NODE = typeof module !== "undefined" && module.exports;
   const N = NODE ? require("./np.js") : root.MeshBarberNp;
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
-  const MAX_BONES = 16, MAX_CHAINS = 8, MAX_PER_CHAIN = 4, FREE_MIN = 0.05, CLUSTER = 0.05, BONE_LEN = 0.09, REACH = 0.035, SAMPLES = 41;
+  const MAX_BONES = 16, MAX_PER_CHAIN = 4, MAX_FRONT = 3, FREE_MIN = 0.05, CLUSTER = 0.05, BONE_LEN = 0.07, BAND = 0.05, SOFT = 0.03, REACH = 0.035, SAMPLES = 41;
+  // a braid or tail that starts more than SIDE from the middle is a left or right one; the approved rig's bone counts
+  // (Reel F, 27 Nov) kept as floors: a tail whips on 4 bones, a beard swings on 3
+  const SIDE = 0.02, FLOOR = { tail: 4, beard: 3 };
   // the pieces that can hang: paths of strands, plaits and cores (not the top's cards, buns, the beard's root layer or wisps)
   const HANGS = new Set(["locks", "locks_in", "braid", "braid_tube", "tail", "tail_tube", "rope_tube", "beard", "beard_core_tube"]);
-  const BEARDY = k => k === "beard" || k === "beard_core_tube";
-  const SORT = { tail: "tail", tail_tube: "tail", braid: "braid", braid_tube: "braid", rope_tube: "lock", locks: "long", locks_in: "long", beard: "beard", beard_core_tube: "beard" };
+  const SORT = { tail: "tail", tail_tube: "tail", braid: "braid", braid_tube: "braid", rope_tube: "fall", locks: "fall", locks_in: "fall", beard: "beard", beard_core_tube: "beard" };
 
   const pt = (P, i) => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -37,84 +45,105 @@
     return o;
   }
 
-  // the hang line for one point: the chin's height in front of the ears, the nape's behind them
-  function hangLine(H) {
-    const V = H.v, LM = H.LM, at = k => pt(V, LM.points[k]);
-    let ex = 0; const ears = [...LM.ear_l, ...LM.ear_r]; for (const i of ears) ex += V[i * 3]; ex /= ears.length;
-    const chin = at("chin")[2], nape = at("nape")[2];
-    if (BRK === "nohangline") return () => Infinity; // break: everything counts as free
-    return p => (p[0] > ex ? chin : nape);
+  // the head's levels: the ears' front-back place and height, the mouth, the chin; and the shoulders' front-back place
+  // (the middle of the body's points round the shoulder joints: 8-20 cm below the nape, 12-20 cm out from the middle)
+  function levels(H) {
+    const V = H.v, LM = H.LM, s = H.scale, mean = (idx, k) => { let a = 0; for (const i of idx) a += V[i * 3 + k]; return a / idx.length; };
+    const ears = [...LM.ear_l, ...LM.ear_r], nape = V[LM.points.nape * 3 + 2];
+    let sx = 0, sn = 0; for (let i = 0; i < H.count; i++) { const y = Math.abs(V[i * 3 + 1] - H.C[1]), z = V[i * 3 + 2]; if (y > 0.12 * s && y < 0.2 * s && z < nape - 0.08 * s && z > nape - 0.2 * s) { sx += V[i * 3]; sn++; } }
+    return { earX: mean(ears, 0), earZ: mean(ears, 2), mouthZ: mean(LM.mouth, 2), chinZ: V[LM.points.chin * 3 + 2], shoulderX: sn ? sx / sn : mean(ears, 0) };
+  }
+  // the line a point hangs free below, for each sort
+  function lineOf(H, Lv) {
+    const s = H.scale;
+    if (BRK === "nohangline") return () => () => Infinity; // break: everything counts as free
+    return sort => sort === "beard" ? () => Lv.chinZ : p => (p[0] > Lv.earX ? Lv.mouthZ : Lv.earZ - (BRK === "earline" ? 0 : 0.015 * s));
   }
 
-  // the free pieces of the hair: { kind, sort, P, s, s0, L, start }
-  function freePieces(H, rec) {
-    const s = H.scale, line = hangLine(H), out = [];
+  // the free pieces of the hair: { ri, kind, sort, P, s, s0, L, start, top, mid }
+  function freePieces(H, rec, Lv) {
+    const s = H.scale, line = lineOf(H, Lv || levels(H)), out = [];
     rec.forEach((r, ri) => {
       if (!HANGS.has(r.kind) || !r.P || r.P.length < 9) return;
-      const m = r.P.length / 3; let i0 = -1;
-      for (let i = m - 1; i >= 0; i--) { if (pt(r.P, i)[2] < line(pt(r.P, i))) i0 = i; else break; }
-      if (i0 < 0 || i0 >= m - 1) return;
-      const sa = arc(r.P), s0 = i0 > 0 ? sa[i0 - 1] + (sa[i0] - sa[i0 - 1]) * 0.5 : 0, L = sa[m - 1] - s0;
-      if (L < FREE_MIN * s) return;
-      out.push({ ri, kind: r.kind, sort: SORT[r.kind], beard: BEARDY(r.kind), P: r.P, s: sa, s0, L, start: pt(along(r.P, sa, s0, s0, 2), 0) });
+      const sort = SORT[r.kind], m = r.P.length / 3, sa = arc(r.P); let s0;
+      if ((sort === "braid" || sort === "tail") && BRK !== "tiefree") s0 = Math.min(0.01 * s, sa[m - 1]);
+      else {
+        const ln = line(sort); let i0 = -1;
+        for (let i = m - 1; i >= 0; i--) { if (pt(r.P, i)[2] < ln(pt(r.P, i))) i0 = i; else break; }
+        if (i0 < 0 || i0 >= m - 1) return;
+        s0 = i0 > 0 ? sa[i0 - 1] + (sa[i0] - sa[i0 - 1]) * 0.5 : 0;
+      }
+      const L = sa[m - 1] - s0; if (L < FREE_MIN * s) return;
+      const F = along(r.P, sa, s0, sa[m - 1], 9), mid = [0, 0, 0]; for (let j = 0; j < 9; j++) for (let k = 0; k < 3; k++) mid[k] += F[j * 3 + k] / 9;
+      out.push({ ri, kind: r.kind, sort, P: r.P, s: sa, s0, L, start: pt(F, 0), top: pt(r.P, 0), mid });
     });
     return out;
   }
 
-  // the chains: free pieces grouped by where they start, each with its bones' joints along its middle line
+  // the chains: { name, sort, side, homes: pieces with their shares, line (middle line), L, n, bones }
   function chains(H, rec) {
-    const s = H.scale, fp = freePieces(H, rec);
-    // complete linkage: the two groups whose farthest starts are nearest join, while every start in the joined group lies
-    // within CLUSTER of every other and all are the same sort (a curtain of locks becomes a few chains, not one)
-    const bi = [], hi = []; fp.forEach((p, i) => (p.beard && BRK !== "beardsplit" ? bi : hi).push(i));
-    let groups = hi.map(i => [i]).concat(BRK === "beardsplit" ? [] : bi.length ? [bi] : []);
-    const lim = CLUSTER * s * (BRK === "oneclump" ? 100 : 1), far = (A, B) => { let m = 0; for (const a of A) for (const b of B) m = Math.max(m, fp[a].beard !== fp[b].beard ? Infinity : dist(fp[a].start, fp[b].start)); return m; };
-    for (;;) {
-      let best = null;
-      for (let a = 0; a < groups.length; a++) for (let b = a + 1; b < groups.length; b++) { const d = far(groups[a], groups[b]); if (d < lim && (!best || d < best[0])) best = [d, a, b]; }
-      if (!best) break;
-      const g = groups[best[1]].concat(groups[best[2]]).sort((x, y) => x - y); groups = groups.filter((_, i) => i !== best[1] && i !== best[2]); groups.push(g);
-    }
-    const centre = g => { const c = [0, 0, 0]; for (const j of g) for (let k = 0; k < 3; k++) c[k] += fp[j].start[k] / g.length; return c; };
-    while (groups.length > MAX_CHAINS && BRK !== "manychains") { // the two nearest groups (same sort first) become one
-      let best = null;
-      for (let a = 0; a < groups.length; a++) for (let b = a + 1; b < groups.length; b++) {
-        const d = dist(centre(groups[a]), centre(groups[b])) + (fp[groups[a][0]].beard !== fp[groups[b][0]].beard ? 10 : 0);
-        if (!best || d < best[0]) best = [d, a, b];
+    const s = H.scale, Lv = levels(H), fp = freePieces(H, rec, Lv), C = H.C, list = [];
+    const add = (name, sort, side, homes) => { if (homes.some(h => h.share > 0)) list.push({ name, sort, side, homes: homes.filter(h => h.share > 0) }); };
+    // loose locks: the back fall's halves and the front locks, by where the free part lies
+    const falls = fp.filter(p => p.sort === "fall"), front = p => p.mid[0] > Lv.shoulderX, left = p => p.mid[1] - C[1];
+    const soft = p => BRK === "hardhalves" ? (left(p) > 0 ? 1 : 0) : N.clip((left(p) + SOFT * s) / (2 * SOFT * s), 0, 1);
+    add("back_l", "fall", "l", falls.filter(p => !front(p)).map(p => ({ p, share: soft(p) })));
+    add("back_r", "fall", "r", falls.filter(p => !front(p)).map(p => ({ p, share: 1 - soft(p) })));
+    add("front_l", "fall", "l", falls.filter(p => front(p) && left(p) > 0).map(p => ({ p, share: 1 })));
+    add("front_r", "fall", "r", falls.filter(p => front(p) && left(p) <= 0).map(p => ({ p, share: 1 })));
+    if (BRK === "beardsplit") fp.filter(p => p.sort === "beard").forEach((p, i) => add("beard_" + (i + 1), "beard", "", [{ p, share: 1 }]));
+    else add("beard", "beard", "", fp.filter(p => p.sort === "beard").map(p => ({ p, share: 1 })));
+    // braids and tails: plaits that all start within CLUSTER of each other are one braid (complete linkage)
+    const ties = [];
+    for (const sort of ["braid", "tail"]) {
+      const ps = fp.filter(p => p.sort === sort); let groups = ps.map(p => [p]);
+      const lim = CLUSTER * s * (BRK === "oneclump" ? 100 : 1), far = (A, B) => { let m = 0; for (const a of A) for (const b of B) m = Math.max(m, dist(a.start, b.start)); return m; };
+      for (;;) {
+        let best = null;
+        for (let a = 0; a < groups.length; a++) for (let b = a + 1; b < groups.length; b++) { const d = far(groups[a], groups[b]); if (d < lim && (!best || d < best[0])) best = [d, a, b]; }
+        if (!best) break;
+        const g = groups[best[1]].concat(groups[best[2]]); groups = groups.filter((_, i) => i !== best[1] && i !== best[2]); groups.push(g);
       }
-      const g = groups[best[1]].concat(groups[best[2]]).sort((x, y) => x - y); groups = groups.filter((_, i) => i !== best[1] && i !== best[2]); groups.push(g);
+      for (const g of groups) ties.push({ sort, g });
     }
-    groups.sort((a, b) => a[0] - b[0]);
-    const C = H.C, list = groups.map(g => {
-      const L = g.reduce((a, j) => a + fp[j].L, 0) / g.length, line = new Float64Array(SAMPLES * 3);
-      for (const j of g) { const q = along(fp[j].P, fp[j].s, fp[j].s0, fp[j].s0 + fp[j].L, SAMPLES); for (let k = 0; k < line.length; k++) line[k] += q[k] / g.length; }
-      // its name: the sort most of its pieces are, and the side it starts on
-      const cnt = {}; for (const j of g) cnt[fp[j].sort] = (cnt[fp[j].sort] || 0) + 1;
-      const sort = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || (a < b ? -1 : 1))[0], st = centre(g);
-      const az = Math.atan2(st[1] - C[1], st[0] - C[0]) * 180 / Math.PI;
-      const side = sort === "beard" ? "" : Math.abs(az) >= 135 ? "back" : Math.abs(az) < 45 ? "front" : az > 0 ? "l" : "r";
-      return { members: g.map(j => fp[j].ri), pieces: g.map(j => fp[j]), L, line, sort, side, n: Math.max(1, Math.min(MAX_PER_CHAIN, Math.round(L / (BONE_LEN * s)))) };
-    });
+    const centre = g => { const c = [0, 0, 0]; for (const p of g) for (let k = 0; k < 3; k++) c[k] += p.start[k] / g.length; return c; };
+    ties.sort((a, b) => a.g[0].ri - b.g[0].ri);
+    const sideOf = c => { const y = c[1] - C[1]; return Math.abs(y) > SIDE * s ? (y > 0 ? "l" : "r") : c[0] > C[0] ? "front" : "back"; };
+    for (const t of ties) add(t.sort + "_" + sideOf(centre(t.g)), t.sort, sideOf(centre(t.g)), t.g.map(p => ({ p, share: 1 })));
+    // each chain's middle line (its pieces' free parts, by share) and length; bones by length
+    for (const c of list) {
+      const line = new Float64Array(SAMPLES * 3); let tw = 0, L = 0;
+      for (const { p, share } of c.homes) { const q = along(p.P, p.s, p.s0, p.s0 + p.L, SAMPLES); for (let k = 0; k < line.length; k++) line[k] += q[k] * share; tw += share; L += p.L * share; }
+      for (let k = 0; k < line.length; k++) line[k] /= tw; c.L = L / tw; c.line = line;
+      c.n = Math.max(BRK === "nofloor" ? 1 : FLOOR[c.sort] || 1, Math.min(c.name.startsWith("front") ? MAX_FRONT : MAX_PER_CHAIN, Math.ceil(c.L / (BONE_LEN * s))));
+    }
+    // within the budget: bones come off the chain with the most (then the longest) first
+    const budget = MAX_BONES - 1;
     const total = () => list.reduce((a, c) => a + c.n, 0);
-    while (total() > MAX_BONES && BRK !== "toomanybones") { let k = 0; list.forEach((c, i) => { if (c.n > list[k].n || (c.n === list[k].n && c.L > list[k].L)) k = i; }); list[k].n--; }
-    // names: hair_<sort>_<side>, numbered where two share one; bones _01, _02 ... from the root down
-    const seen = {}; list.forEach(c => { const b = "hair_" + c.sort + (c.side ? "_" + c.side : ""); seen[b] = (seen[b] || 0) + 1; c.base = b; });
-    const k2 = {}; list.forEach(c => { if (seen[c.base] > 1) { k2[c.base] = (k2[c.base] || 0) + 1; c.name = c.base + "_" + k2[c.base]; } else c.name = c.base; });
+    while (total() > budget && BRK !== "toomanybones") {
+      let k = 0; list.forEach((c, i) => { if (c.n > list[k].n || (c.n === list[k].n && c.L > list[k].L)) k = i; });
+      if (list[k].n > 1) { list[k].n--; continue; }
+      // every chain down to one bone and still too many: the shortest chain's hair stays on the head
+      let j = 0; list.forEach((c, i) => { if (c.L < list[j].L) j = i; }); list.splice(j, 1);
+    }
+    // names: hair_<name>, numbered where two share one; bones _01, _02 ... from the root down
+    const seen = {}; list.forEach(c => { seen[c.name] = (seen[c.name] || 0) + 1; });
+    const k2 = {}; list.forEach(c => { if (seen[c.name] > 1) { k2[c.name] = (k2[c.name] || 0) + 1; c.name = c.name + "_" + k2[c.name]; } c.name = "hair_" + c.name; });
     for (const c of list) {
       const sa = arc(c.line), Lc = sa[sa.length - 1], J = along(c.line, sa, 0, Lc, c.n + 1);
+      c.Lc = Lc; c.members = c.homes.map(h => h.p.ri); c.pieces = c.homes.map(h => h.p);
       c.bones = []; for (let b = 0; b < c.n; b++) c.bones.push({ name: c.name + "_" + String(b + 1).padStart(2, "0"), head: pt(J, b), tail: pt(J, b + 1) });
     }
     return list;
   }
 
-  // weights for a part's points V (hair frame, triangles F) against the chains: J (4 a point: 0 the head bone, 1.. the
-  // hair bones in chain order) and W (4 a point, adding to 1). Each connected piece of the mesh (a card, a tube) follows
-  // one hanging path whole, the one most of its points lie nearest, so no piece is pulled apart between two chains.
   function weigh(H, list, V, F, src, uv) {
     const n = V.length / 3, J = new Uint16Array(n * 4), W = new Float32Array(n * 4), s = H.scale, R = REACH * s;
     for (let v = 0; v < n; v++) W[v * 4] = 1;
-    const S = []; let first = 1;
-    for (const c of list) { for (const p of c.pieces) { const m = 4 * SAMPLES, Q = along(p.P, p.s, 0, p.s[p.s.length - 1], m), sq = arc(Q); S.push({ c, first, p, Q, sq }); } first += c.n; }
+    // every hanging strand once, with the chains it belongs to (a back-fall strand near the middle: both halves); joint
+    // numbers: 0 the head, 1 hair_root (no weight of its own), then each chain's bones in order
+    const S = [], byRi = new Map(); let first = 2;
+    for (const c of list) { for (const { p, share } of c.homes) { let e = byRi.get(p.ri); if (!e) { const Q = along(p.P, p.s, 0, p.s[p.s.length - 1], 4 * SAMPLES); e = { p, Q, sq: arc(Q), homes: [] }; byRi.set(p.ri, e); S.push(e); } e.homes.push({ c, first, share }); } first += c.n; }
     if (!S.length) return { J, W };
     let top = -Infinity; for (const e of S) for (let i = 0; i < e.Q.length; i += 3) top = Math.max(top, e.Q[i + 2]);
     const near = (e, x, y, z) => { const Q = e.Q; let bd = Infinity, bi = 0; for (let i = 0; i < Q.length; i += 3) { const dx = Q[i] - x, dy = Q[i + 1] - y, dz = Q[i + 2] - z, d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; bi = i / 3; } } return [bd, bi]; };
@@ -129,6 +158,8 @@
       // the path it follows: the one it was made from, if that hangs; else each of up to 24 of its points (evenly through it) votes for the path nearest it, within reach
       const votes = new Map(), step = Math.max(1, Math.floor(pts.length / 24)), own = src && BRK !== "nosource" ? S.findIndex(e => e.p.ri === src[pts[0]]) : -1;
       if (own >= 0) votes.set(own, 1);
+      // a solid not made round a hanging strand (the top's shell, a knot, a bun, the beard's root layer) sits on the head
+      else if (src && !uv && BRK !== "shellvotes") continue;
       else for (let k = 0; k < pts.length; k += step) {
         const v = pts[k], x = V[v * 3], y = V[v * 3 + 1], z = V[v * 3 + 2]; if (z > top + R) continue;
         let bd = R * R, be = -1; S.forEach((e, ei) => { const [d] = near(e, x, y, z); if (d < bd) { bd = d; be = ei; } });
@@ -145,7 +176,10 @@
       for (const v of pts) { if (byUv) { U[v] = (uv[v * 2 + 1] * Lp - e.p.s0) / e.p.L; exact[v] = 1; } else { const p = [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]], [, bi] = near(e, p[0], p[1], p[2]); U[v] = (e.sq[bi] - e.p.s0) / e.p.L; } follow[v] = e; }
       if (tubeRing) {
         const m = (pts.length - 2) / tubeRing, at = [];
-        for (let r = 0; r < m; r++) { let a = 0; for (let j = 0; j < tubeRing; j++) a += U[pts[r * tubeRing + j]]; a /= tubeRing; at.push(a); for (let j = 0; j < tubeRing; j++) { U[pts[r * tubeRing + j]] = a; exact[pts[r * tubeRing + j]] = 1; } }
+        // a tube round its own path has a ring at each of the path's points: that point's place, exactly (a path that
+        // loops back near itself, like a tail out of a knot, would fool the nearest place)
+        const exactRings = own >= 0 && m === e.p.s.length;
+        for (let r = 0; r < m; r++) { let a = 0; for (let j = 0; j < tubeRing; j++) a += U[pts[r * tubeRing + j]]; a = exactRings ? (e.p.s[r] - e.p.s0) / e.p.L : a / tubeRing; at.push(a); for (let j = 0; j < tubeRing; j++) { U[pts[r * tubeRing + j]] = a; exact[pts[r * tubeRing + j]] = 1; } }
         U[pts[m * tubeRing]] = at[0]; U[pts[m * tubeRing + 1]] = at[m - 1]; exact[pts[m * tubeRing]] = exact[pts[m * tubeRing + 1]] = 1;
       }
     }
@@ -155,15 +189,19 @@
       for (const r of rows.values()) { let m = 0; for (const v of r) m += U[v]; m /= r.length; for (const v of r) U[v] = m; }
     }
     for (let v = 0; v < n; v++) {
-      const e = follow[v]; if (!e) continue; const u = U[v], nb = e.c.n; if (u <= 0) continue;
-      // knots: the head bone at the free part's start, then each bone's middle; past the last middle, the last bone
-      const t = Math.min(u, 1) * nb; let a, b, f;
-      if (BRK === "hardweights") { J[v * 4] = e.first + Math.min(nb - 1, Math.floor(t)); continue; }
-      if (t <= 0.5) { a = 0; b = e.first; f = t / 0.5; }
-      else if (t >= nb - 0.5) { a = e.first + nb - 1; b = a; f = 0; }
-      else { const k = Math.floor(t - 0.5); a = e.first + k; b = a + 1; f = t - 0.5 - k; }
-      if (a === b) { J[v * 4] = a; W[v * 4] = 1; }
-      else { J[v * 4] = a; W[v * 4] = 1 - f; J[v * 4 + 1] = b; W[v * 4 + 1] = f; }
+      const e = follow[v]; if (!e || U[v] <= 0) continue;
+      // for each chain the strand is in: metres down the chain; the head blends into it over BAND; then shared between
+      // the two bones whose middles it lies between (the first alone above its middle, the last alone below its)
+      const D = new Map(); let hang = 0;
+      for (const h of e.homes) {
+        const c = h.c, nb = c.n, sq = Math.min(U[v], 1) * c.Lc, hg = BRK === "noband" ? 1 : N.clip(sq / (BAND * s), 0, 1);
+        const f = N.clip(sq / (c.Lc / nb) - 0.5, 0, nb - 1), a = Math.floor(f), b = Math.min(a + 1, nb - 1), fb = f - a;
+        if (BRK === "hardweights") { D.set(h.first + Math.min(nb - 1, Math.floor(sq / (c.Lc / nb))), (D.get(h.first + Math.min(nb - 1, Math.floor(sq / (c.Lc / nb)))) || 0) + h.share); hang += h.share; continue; }
+        D.set(h.first + a, (D.get(h.first + a) || 0) + hg * (1 - fb) * h.share); D.set(h.first + b, (D.get(h.first + b) || 0) + hg * fb * h.share); hang += hg * h.share;
+      }
+      D.set(0, Math.max(0, 1 - hang));
+      const top = [...D.entries()].filter(x => x[1] > 0).sort((x, y) => y[1] - x[1] || x[0] - y[0]).slice(0, 4), sum = top.reduce((a, x) => a + x[1], 0);
+      top.forEach(([j, w], k) => { J[v * 4 + k] = j; W[v * 4 + k] = w / sum; });
     }
     return { J, W };
   }
@@ -178,12 +216,14 @@
   }
 
   // the whole rig for a made hair: chains (with bones) and, for each part to be written, its weights
+  // bones: hair_root first (at the head bone, with no weight of its own; only if anything hangs), then each chain's
   function rig(res, parts) {
     const H = res.H, list = chains(H, (res.info && res.info.rec) || res.rec);
-    return { chains: list, bones: list.reduce((a, c) => a.concat(c.bones), []), weights: parts.map(([, V, F, e]) => weigh(H, list, V, F, e && e.R, e && e.uv)) };
+    const bones = list.length ? [{ name: "hair_root", root: true }].concat(list.reduce((a, c) => a.concat(c.bones), [])) : [];
+    return { chains: list, bones, weights: parts.map(([, V, F, e]) => weigh(H, list, V, F, e && e.R, e && e.uv)) };
   }
 
-  const api = { rig, chains, weigh, freePieces, MAX_BONES, MAX_CHAINS, MAX_PER_CHAIN, FREE_MIN, BONE_LEN, HANGS };
+  const api = { rig, chains, weigh, freePieces, levels, MAX_BONES, MAX_PER_CHAIN, MAX_FRONT, FREE_MIN, BONE_LEN, BAND, HANGS };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberRig = api;
 })(typeof window !== "undefined" ? window : null);

@@ -46,11 +46,19 @@ Now (stages 1 and 2):
 
 - Exports for game engines: **Figure with hair** writes the figure's own file with the hair added, skinned to the
   head bone, and nothing already in the file changed; **Hair only** writes the hair alone on a bone named `head`, for
-  adding to the figure in an engine by bone name. Where hair hangs free (below the chin in front of the ears, below the
-  nape behind them: tails, braids, long locks, long beards) it gets small bones of its own, at most 16, in chains
-  named `hair_<sort>_<side>_01`, `_02`… down from the head bone; a beard is one chain. Every card and tube follows the
+  adding to the figure in an engine by bone name. Where hair hangs free it gets small bones of its own, laid out as
+  the approved hair movement was (27 Nov): a `hair_root` bone on the head, and under it the back's left and right
+  halves (`hair_back_l`, `hair_back_r`, sharing the locks down the middle), the front locks (`hair_front_l`,
+  `hair_front_r`), one chain for a beard (3 bones), and a chain for each braid or tail from its tie (a tail 4 bones),
+  bones `_01`, `_02`… down each chain, 16 in all at most. Loose locks hang free below the mouth in front of the ears
+  and below 1.5 cm under the ears behind them, a beard below the chin; each eases off the head over 5 cm. Every card
+  and tube follows the
   strand it was made from. Checked in Blender: it opens as one skeleton, the hair sits where it was made, turns with
   the head, swings with its own bones, and survives Blender's own export.
+- **Swing** plays the approved hair movement (27 Nov) on the hair's own bones: the head turns, nods and looks up, the
+  body bends, then a sudden turn and hold. The spring is the approved core (`tools/hair_spring.h`) ported line for line
+  to `hair/spring.js`, with the approved settings for the back fall, front locks, braids, tails and beards, colliders on
+  the head, neck, back, chest and shoulders, a fixed step whatever the frame rate, and down always the figure's own.
 
 Coming, in order: swinging hair in the page (6), your own styles (7), the release (8).
 
@@ -62,9 +70,10 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Checks | Run | Result |
 |---|---|---|
 | The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
-| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, kept in the browser, a phone | `node test/page_checks.js` (Playwright) | 36 pass; 19 breaks each fail |
+| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, kept in the browser, a phone, the export buttons, the Swing card | `node test/page_checks.js` (Playwright) | 39 pass; 22 breaks each fail |
 | Every head (stage 4): every style on 20 heads of known sex and age (the cast, men, women, boys and girls of 10 and 15, elders, a two-year-old, the widest and narrowest heads), each wearing only its own styles and every man each beard: budget, time, the top covered, the neck filled, nothing through an ear or hanging sideways | `node test/sweep_checks.js` | 7 pass; 3 breaks each fail |
-| The export (stage 5): the hair bones on every style (at most 16, at most 8 chains, a beard one chain, none for short hair), weights (on the head above the hang line, blended, whole pieces on their own strand's chain), the figure's file untouched, the hair-only file, the hair at rest exactly where it was made; then Blender (the `bpy` module or Blender itself): one skeleton, the hair at rest, the head turned, each chain swung, Blender's own export | `node test/export_checks.js` | 35 pass; 13 breaks each fail |
+| The export (stage 5): the hair bones on every style (at most 16, hair_root first, at most four chains of loose locks, a beard one chain, the cast as approved for movement, braids and tails from their tie, none for short hair), weights (on the head above the hang lines, blended, whole pieces on their own strand's chain, the back's halves sharing its middle), the figure's file untouched, the hair-only file, the hair at rest exactly where it was made; then Blender (the `bpy` module or Blender itself): one skeleton, the hair at rest, the head turned, each chain swung, Blender's own export | `node test/export_checks.js` | 41 pass; 19 breaks each fail |
+| The swing (stage 6): the approved C++ core's own numbers (`tools/make_spring_ref.sh`, gcc and clang agree), the approved settings per chain, the made shape kept at rest, the hair swings, never deep in the body, settles, the same at 30 or 144 frames a second, the same at home, the antipode and near a pole, the same every time | `node test/swing_checks.js` | 9 pass; 6 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
 | The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join); three beards, grown naturally (curved neckline, no chin lump, uneven ends, soft edge wisps) | `node test/hair_checks.js` | 92 pass; 72 breaks each fail |

@@ -64,7 +64,7 @@ pb.rotation_euler = (0, 0, 0); bpy.context.view_layer.update()
 
 # each chain's first bone swung
 swing = {}
-firsts = [b for b in arm.data.bones if b.name.startswith("hair_") and b.parent and not b.parent.name.startswith("hair_")]
+firsts = [b for b in arm.data.bones if b.parent and b.parent.name == "hair_root"]
 for b in firsts:
     sub = [b.name]; k = 0
     while k < len(sub):

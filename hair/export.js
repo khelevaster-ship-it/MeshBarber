@@ -50,6 +50,7 @@
     // as near as square allows, and the head bone's own scale on each axis
     const sc = [0, 1, 2].map(c => Math.hypot(headWorld[c * 4], headWorld[c * 4 + 1], headWorld[c * 4 + 2]));
     const worlds = R.bones.map(b => {
+      if (b.root) return Float64Array.from(headWorld); // hair_root sits on the head bone, square with it
       const o = T.at(b.head), Y = unit(T.dir(sub(b.tail, b.head))); let X = T.dir([0, 1, 0]); X = sub(X, Y.map(v => v * dot(X, Y)));
       if (Math.hypot(...X) < 1e-6) X = T.dir([1, 0, 0]); X = unit(X); const Z = cross(X, Y);
       const m = new Float64Array(16); for (let k = 0; k < 3; k++) { m[k] = X[k] * sc[0]; m[4 + k] = Y[k] * sc[1]; m[8 + k] = Z[k] * sc[2]; m[12 + k] = o[k]; } m[15] = 1; return m;
@@ -99,18 +100,22 @@
     return nodes;
   }
 
-  // hair bone nodes added to json under headNode (their locals worked out from the head's world); returns their indices
+  // hair bone nodes added to json: hair_root under headNode (square with the head), each chain under hair_root (their
+  // locals worked out from the parent's world); returns their indices, in the rig's bone order
   function addBones(json, sk, headNode, headWorld) {
-    const idx = [], world = [];
+    const idx = [], bones = sk.rig.bones;
+    const add = (k, parent, pw) => {
+      const W = sk.worlds[k], L = G.mul(G.invert(pw), W), n = Object.assign({ name: bones[k].name }, G.trsOf(L));
+      if (BRK === "bonematrix") { delete n.translation; delete n.rotation; delete n.scale; n.matrix = Array.from(L); } // break: bones written as one matrix (no clip can move them)
+      json.nodes.push(n); const ni = json.nodes.length - 1; idx[k] = ni;
+      const pn = json.nodes[BRK === "bonesroot" ? headNode : parent]; pn.children = (pn.children || []).concat([ni]);
+      return ni;
+    };
+    if (!bones.length) return idx;
+    const rootNode = add(0, headNode, headWorld), rootW = sk.worlds[0];
     for (const c of sk.rig.chains) {
-      let parent = headNode, pw = headWorld;
-      c.bones.forEach(b => {
-        const k = sk.rig.bones.indexOf(b), W = sk.worlds[k], L = G.mul(G.invert(pw), W), n = Object.assign({ name: b.name }, G.trsOf(L));
-        if (BRK === "bonematrix") { delete n.translation; delete n.rotation; delete n.scale; n.matrix = Array.from(L); } // break: bones written as one matrix (no clip can move them)
-        json.nodes.push(n); const ni = json.nodes.length - 1; idx[k] = ni; world[k] = W;
-        const pn = json.nodes[BRK === "bonesroot" ? headNode : parent]; pn.children = (pn.children || []).concat([ni]);
-        parent = ni; pw = W;
-      });
+      let parent = rootNode, pw = rootW;
+      c.bones.forEach(b => { const k = bones.indexOf(b); parent = add(k, parent, pw); pw = sk.worlds[k]; });
     }
     return idx;
   }
