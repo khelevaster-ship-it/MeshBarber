@@ -58,6 +58,8 @@
     const sb = Math.min(band, (C[2] + G.sideburn_top * s) - p[2], p[2] - (C[2] - 0.03 * s), Math.abs(p[1] - C[1]) - 0.03 * s);
     return Math.max(mg, sb);
   }
+  // the beard's margin at every head point, once per head and outline (reused by every fitting try)
+  const headMargins = (H, adj) => { if (BRK === "slowfit") return margins(H, H.v, p => margin(H, p, adj)); const k = JSON.stringify(adj), c = H._bm || (H._bm = {}); return c[k] || (c[k] = margins(H, H.v, p => margin(H, p, adj))); };
   const margins = (H, P, fn) => Float64Array.from({ length: P.length / 3 }, (_, i) => fn([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]]));
 
   // the beard's solid root layer on an even grid round the head's vertical axis (angle x height), laid on the outermost
@@ -138,7 +140,7 @@
   }
   // locks rooted 2 mm inside the skin, falling down the face (cheek locks angled toward the chin), then hanging over the core
   function lockPaths(H, adj, rng, length, cr, spacing) {
-    const f = face(H), s = f.s, v = H.v, mg = margins(H, v, p => margin(H, p, adj)), idx = [], out = [];
+    const f = face(H), s = f.s, v = H.v, mg = headMargins(H, adj), idx = [], out = [];
     for (let i = 0; i < H.count; i++) if (H.body[i] && mg[i] > 0 && mg[i] > 0.0045 * s) idx.push(i);
     const seeds = N.poisson(N.take(v, idx), spacing * s, rng).map(j => idx[j]), bottom = f.ch[2] - length * s, step = 0.005 * s;
     for (const si of seeds) {
@@ -182,7 +184,7 @@
   // sparse short wisps rooted in a band across the beard's edge (from 2 mm outside it to 3 mm inside), combed the way the
   // hair grows there: down on the cheek, down and back under the jaw. Fewer the farther out they root.
   function wispPaths(H, adj, rng) {
-    const f = face(H), s = f.s, v = H.v, mg = margins(H, v, p => margin(H, p, adj)), idx = [], out = [];
+    const f = face(H), s = f.s, v = H.v, mg = headMargins(H, adj), idx = [], out = [];
     for (let i = 0; i < H.count; i++) if (H.body[i] && mg[i] > -0.002 * s && mg[i] < 0.003 * s && v[i * 3 + 2] < f.br[2] - 0.02 * s && !(Math.abs(v[i * 3 + 1] - H.C[1]) < f.cyAbs * 1.6 && v[i * 3 + 2] > f.mz - 0.008 * s && v[i * 3] > f.ch[0] - 0.03 * s)) idx.push(i);
     const seeds = N.poisson(N.take(v, idx), 0.003 * s, rng).map(j => idx[j]);
     for (const si of seeds) {

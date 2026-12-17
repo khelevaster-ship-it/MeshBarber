@@ -1,0 +1,256 @@
+[
+ {
+  "id": "tobb",
+  "name": "Tobb (cast)",
+  "who": [
+   "man"
+  ],
+  "from": "cast H01"
+ },
+ {
+  "id": "hesk",
+  "name": "Hesk (cast)",
+  "who": [
+   "man"
+  ],
+  "from": "cast H03"
+ },
+ {
+  "id": "mara",
+  "name": "Mara (cast)",
+  "who": [
+   "woman"
+  ],
+  "from": "cast H02"
+ },
+ {
+  "id": "ena",
+  "name": "Ena (cast)",
+  "who": [
+   "girl"
+  ],
+  "from": "cast H04"
+ },
+ {
+  "id": "man",
+  "name": "Average man",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.5
+   }
+  }
+ },
+ {
+  "id": "man_big",
+  "name": "Big heavy man",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.55,
+    "muscle": 1,
+    "weight": 1,
+    "height": 0.9
+   }
+  }
+ },
+ {
+  "id": "man_small",
+  "name": "Small lean man",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0.95,
+    "age": 0.5,
+    "muscle": 0.2,
+    "weight": 0,
+    "height": 0.1
+   }
+  }
+ },
+ {
+  "id": "man_tall",
+  "name": "Tallest man",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.5,
+    "height": 1
+   }
+  }
+ },
+ {
+  "id": "man_wide",
+  "name": "Widest head (heaviest man)",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.6,
+    "muscle": 0,
+    "weight": 1
+   }
+  }
+ },
+ {
+  "id": "man_elder",
+  "name": "Elder man",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.85,
+    "muscle": 0.3
+   }
+  }
+ },
+ {
+  "id": "man_90",
+  "name": "Oldest man (90)",
+  "who": [
+   "man"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 1,
+    "muscle": 0.1,
+    "weight": 0.2
+   }
+  }
+ },
+ {
+  "id": "woman",
+  "name": "Average woman",
+  "who": [
+   "woman"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0,
+    "age": 0.5
+   }
+  }
+ },
+ {
+  "id": "woman_heavy",
+  "name": "Heavy woman",
+  "who": [
+   "woman"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0,
+    "age": 0.55,
+    "muscle": 0.6,
+    "weight": 1
+   }
+  }
+ },
+ {
+  "id": "woman_narrow",
+  "name": "Narrowest head (slight woman)",
+  "who": [
+   "woman"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0,
+    "age": 0.5,
+    "muscle": 0,
+    "weight": 0,
+    "height": 0
+   }
+  }
+ },
+ {
+  "id": "woman_elder",
+  "name": "Elder woman",
+  "who": [
+   "woman"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0,
+    "age": 0.85,
+    "muscle": 0.3
+   }
+  }
+ },
+ {
+  "id": "boy10",
+  "name": "Boy of 10",
+  "who": [
+   "boy"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.1875
+   }
+  }
+ },
+ {
+  "id": "boy15",
+  "name": "Boy of 15",
+  "who": [
+   "boy"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 1,
+    "age": 0.35
+   }
+  }
+ },
+ {
+  "id": "girl10",
+  "name": "Girl of 10",
+  "who": [
+   "girl"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0,
+    "age": 0.1875
+   }
+  }
+ },
+ {
+  "id": "girl15",
+  "name": "Girl of 15",
+  "who": [
+   "girl"
+  ],
+  "from": {
+   "meshtailor": {
+    "gender": 0,
+    "age": 0.35
+   }
+  }
+ },
+ {
+  "id": "two",
+  "name": "Two-year-old",
+  "who": [
+   "boy",
+   "girl"
+  ],
+  "from": "kit H15"
+ }
+]

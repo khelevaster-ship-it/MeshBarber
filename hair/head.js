@@ -6,6 +6,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const N = NODE ? require("./np.js") : root.MeshBarberNp;
   const { DEG, RAD, KDTree, norm3, clip } = N;
+  const SLOW = ((typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "") === "slowfit"; // the break that turns every speed-up off
 
   // numpy's pairwise sum of a 1-D run (what .sum() and .mean() do)
   function psum(a, i0, n) {
@@ -106,7 +107,12 @@
       const az = Math.atan2(Math.abs(uy), ux) * DEG, el = Math.atan2(uz, Math.hypot(ux, uy)) * DEG;
       return el > hairlineThr(az, style, adj) ? ang : -ang;
     }
-    margins(P, style, adj) { const m = P.length / 3, o = new Float64Array(m); for (let i = 0; i < m; i++) o[i] = this.margin([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], style, adj); return o; }
+    margins(P, style, adj) {
+      // the head's own points: measured once per hairline and reused (a fitting try rebuilds the hair many times)
+      const own = P === this.v && !SLOW, key = own ? style + JSON.stringify(adj) : null; if (own && (this._vm || (this._vm = {}))[key]) return this._vm[key].slice();
+      const m = P.length / 3, o = new Float64Array(m); for (let i = 0; i < m; i++) o[i] = this.margin([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], style, adj);
+      if (own) this._vm[key] = o.slice(); return o;
+    }
   }
 
   // lowest elevation (degrees from the ear-level head centre) of the hair round the head: 0 = front, 180 = back; a smooth

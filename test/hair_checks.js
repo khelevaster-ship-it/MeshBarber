@@ -99,7 +99,10 @@ for (const s0 of CAST) {
 // the fit rules the approved styles never needed on their own heads, each on a head where the offline maker used it
 for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
   const s = asApproved(M.styleById(a.style)), res = M.make(head(a.head), s, LM, "man"), g = M.glb(res), nm = '"' + s.name + '" on head ' + a.head + " (" + a.why + ")";
-  check(nm + ": the fit steps are the offline maker's", JSON.stringify(res.log) === JSON.stringify(a.log) && JSON.stringify(res.fit) === JSON.stringify(a.fit), res.log.join("; "));
+  // stage 4 (17 Dec): the fit reaches the offline maker's settings in fewer tries (two cap steps at once when far over;
+  // no tube try on a style whose tubes the tube setting does not shape); the hair itself is checked bit for bit below
+  const extra = Object.keys(a.fit).filter(k => !(k in res.fit)), same = Object.keys(res.fit).every(k => JSON.stringify(res.fit[k]) === JSON.stringify(a.fit[k]));
+  check(nm + ": the fit ends at the offline maker's settings, in no more tries", same && extra.every(k => k === "tube_n") && res.log.length <= a.log.length, res.log.length + " tries (offline " + a.log.length + "); " + res.log.join("; "));
   bearded(nm, a, g, M.fingerprint(g, true), key);
 }
 { // the braid lies on top of the loose hair all the way down (Joel, 4 Dec): every lock passing over it is parted round it
@@ -212,29 +215,7 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
   check('"Locks": a full head of them (seventy or more), none hanging over the face, within the budget', ropes.length >= 70 && face === 0 && r.headTris <= CA.HEAD_BUDGET, ropes.length + " ropes, " + face + " rope points over the face, " + r.headTris + " triangles");
 }
 // the ears and gravity, over every style on its own head (Joel 16 Dec: no hair through an ear, no braid defying gravity)
-function earsAndGravity(r) {
-  const H = r.H, V = H.v, Nn = H.n, sc = H.scale, EI = LM.ear_wide_l.concat(LM.ear_wide_r), out = { ear: [], air: [] };
-  const skin = (x, y, z) => { const j = H.nearestBody(x, y, z); return (x - V[j * 3]) * Nn[j * 3] + (y - V[j * 3 + 1]) * Nn[j * 3 + 1] + (z - V[j * 3 + 2]) * Nn[j * 3 + 2]; };
-  r.rec.forEach((x, ri) => {
-    const k = x.kind, n = x.P.length / 3; if (/^(cap|ring|bun|beard|mous|lip)/.test(k)) return;
-    for (let i = 0; i < n; i++) { // a hair point behind the ear's skin, within 8 mm of it: through the ear
-      let bd = Infinity, bj = -1; for (const j of EI) { const d = Math.hypot(x.P[i * 3] - V[j * 3], x.P[i * 3 + 1] - V[j * 3 + 1], x.P[i * 3 + 2] - V[j * 3 + 2]); if (d < bd) { bd = d; bj = j; } }
-      if (bd < 0.008 * sc && (x.P[i * 3] - V[bj * 3]) * Nn[bj * 3] + (x.P[i * 3 + 1] - V[bj * 3 + 1]) * Nn[bj * 3 + 1] + (x.P[i * 3 + 2] - V[bj * 3 + 2]) * Nn[bj * 3 + 2] < 0.6 * x.w[Math.min(i, x.w.length - 1)]) { out.ear.push(k); break; }
-    }
-    // a hanging braid's middle line, a rope or a tail: over 20 mm stretches off the body (18 mm or more), never rising
-    // and never more sideways than down
-    const main = (k === "braid_tube" && n > 2 && r.rec[ri + 1] && r.rec[ri + 1].kind === "braid_tube" && (!r.rec[ri - 1] || r.rec[ri - 1].kind !== "braid_tube")) || k === "rope_tube" || k === "tail_tube";
-    if (!main) return;
-    const al = [0]; for (let i = 1; i < n; i++) al.push(al[i - 1] + Math.hypot(x.P[i * 3] - x.P[i * 3 - 3], x.P[i * 3 + 1] - x.P[i * 3 - 2], x.P[i * 3 + 2] - x.P[i * 3 - 1]));
-    for (let i = 0, j = 0; i < n; i++) {
-      while (j < n - 1 && al[j] - al[i] < 0.02 * sc) j++; if (al[j] - al[i] < 0.015 * sc) break;
-      if (!(skin(x.P[j * 3], x.P[j * 3 + 1], x.P[j * 3 + 2]) > 0.018 * sc && x.P[j * 3 + 2] < H.C[2] - 0.02 * sc)) continue;
-      const dz = x.P[j * 3 + 2] - x.P[i * 3 + 2], h = Math.hypot(x.P[j * 3] - x.P[i * 3], x.P[j * 3 + 1] - x.P[i * 3 + 1]);
-      if (dz > 0.001 * sc || h > -dz) { out.air.push(k); break; }
-    }
-  });
-  return out;
-}
+const { earsAndGravity } = require("./measure.js");
 {
   const seen = [];
   for (const s of M.STYLES) {

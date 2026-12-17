@@ -545,7 +545,7 @@
   // more than the hug height (+0.3 mm) off the top are held 10% closer; 3. loose hair beside the neck under 95% filled
   // from the front fans out a little more; 4. the triangle budget (12,000 for head hair): up to 8% over, tubes lose 2
   // sides at a time down to 20; more, top cards one segment shorter (6 to 4), then locks farther apart and fewer top
-  // cards together, last tubes down to 16.
+  // cards together, then a ring fewer on each rope (locks, down to 8), last tubes down to 16.
   function build(H, st, LM) {
     const fit = {}, log = [], SEC = {}; let tubesWork = true, last = null, res;
     for (let it = 0; it < 14; it++) {
@@ -554,6 +554,9 @@
       res = { game, fit: Object.assign({}, fit), log, cards: b.cards, counts: b.counts, sol: b.sol, info: b.info, top, rec };
       const head = headTris(b.cards, b.sol, top)[0]; res.headTris = head;
       if (BRK === "nofit") break;
+      // tubes count toward the budget only if the style has tubes the tube setting shapes (long braid, tail or front
+      // tubes; ropes and short ties have their own): otherwise trying fewer tube points only wastes a build
+      if (it === 0 && BRK !== "slowfit") tubesWork = rec.some(x => x.kind.endsWith("_tube") && x.kind !== "rope_tube" && x.P.length > 6);
       if (last && last[0] === "tube" && head === last[1]) tubesWork = false;
       last = null;
       if (game.cap_density > 0.30 && !game.cap_low_band && BRK !== "nolowfit") {
@@ -568,14 +571,16 @@
         const gp = BD.mousGap(H, b.cards, GROUPS.indexOf("beard"));
         if (gp > 10.0) { fit.mous_reach = true; log.push("moustache middle " + Math.round(gp) + "% open: middle card to the lip"); continue; }
       }
-      if (st.locks.on && game.fan < 0.8 - 1e-9 && BRK !== "nofanfit") {
+      // the neck beside loose hair is filled only where the locks are long enough to hang there (length above 0);
+      // short and pushed-back hair leaves the neck bare by design
+      if (st.locks.on && (st.locks.length > 0 || BRK === "slowfit") && game.fan < 0.8 - 1e-9 && BRK !== "nofanfit") {
         const ff = frontFill(X, b.cards, b.sol, top);
         if (ff < 0.95) { fit.fan = Math.round((game.fan + 0.15) * 100) / 100; log.push("back fill " + (ff * 100).toFixed(1) + "%: fan " + fit.fan); continue; }
       }
       if (head > HEAD_BUDGET && BRK !== "nobudgetfit") {
         const over = head / HEAD_BUDGET, did = [];
         if (tubesWork && over <= 1.08 && game.tube_n > 20 && !("x" in SEC)) { fit.tube_n = game.tube_n - 2; last = ["tube", head]; did.push("tube_n"); }
-        else if (game.cap_seg > 4 && !("x" in SEC)) { fit.cap_seg = game.cap_seg - 1; did.push("cap_seg"); }
+        else if (game.cap_seg > 4 && !("x" in SEC)) { fit.cap_seg = Math.max(4, game.cap_seg - (over > 1.1 && BRK !== "slowfit" ? 2 : 1)); did.push("cap_seg"); } // far over: two steps at once
         else if (st.locks.on || game.cap_density > 0.30 + 1e-9) {
           let xn;
           if (!("x" in SEC)) { Object.assign(SEC, { x: 1.0, h: head, ls: game.lock_spacing, cd: game.cap_density }); xn = over; }
@@ -583,10 +588,11 @@
           SEC.prev = [SEC.x, head]; SEC.x = xn;
           if (st.locks.on) { fit.lock_spacing = Math.round(SEC.ls * xn ** 0.5 * 1e4) / 1e4; did.push("lock_spacing"); }
           if (SEC.cd > 0.30 + 1e-9) { fit.cap_density = Math.round(Math.max(0.30, SEC.cd / xn) * 1e4) / 1e4; did.push("cap_density"); }
-        } else if (tubesWork && game.tube_n > 16) { fit.tube_n = game.tube_n - 2; last = ["tube", head]; did.push("tube_n"); }
+        } else if (BRK !== "noropefit" && game.rope_n > 8 && rec.some(x => x.kind === "rope_tube")) { fit.rope_n = game.rope_n - 1; did.push("rope_n"); } // locks: one ring fewer on every rope, down to 8
+        else if (tubesWork && game.tube_n > 16) { fit.tube_n = game.tube_n - 2; last = ["tube", head]; did.push("tube_n"); }
         // many braids: their short ties go to 10 rings (a tie is 1 cm long), then every tube down to 10 points
         else if (game.tie_n > 10 && BRK !== "notiefit") { fit.tie_n = 10; did.push("tie_n"); }
-        else if (game.tube_n > 10 && BRK !== "notiefit") { fit.tube_n = game.tube_n - 2; did.push("tube_n"); }
+        else if ((tubesWork || BRK === "slowfit") && game.tube_n > 10 && BRK !== "notiefit") { fit.tube_n = game.tube_n - 2; did.push("tube_n"); }
         if (did.length) { log.push(head + " head triangles: " + did.map(k => k + " " + fit[k]).join(", ")); continue; }
       }
       break;

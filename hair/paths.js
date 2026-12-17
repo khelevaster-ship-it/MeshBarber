@@ -52,16 +52,21 @@
   function clearEars(X, P, mode, w) { // behind: 9 mm from the ear at the path's middle (a braid's plaits reach 7 mm out)
     if (BRK === "earclip" || !X.LM || !X.LM.ear_wide_l) return P;
     const E = earPoints(X), s = X.s, n = P.length / 3; let moved = false; const Q = Float64Array.from(P);
+    if (!X.earBoxes) X.earBoxes = [E.slice(0, X.LM.ear_wide_l.length), E.slice(X.LM.ear_wide_l.length)].map(G => { const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const e of G) for (let q = 0; q < 3; q++) { lo[q] = Math.min(lo[q], e[q]); hi[q] = Math.max(hi[q], e[q]); } return [lo, hi]; });
+    const ec = X.earBoxes.map(([lo, hi]) => [0, 1, 2].map(q => (lo[q] + hi[q]) / 2)), e0 = ec.reduce((a, c) => Math.hypot(c[0] - P[0], c[1] - P[1], c[2] - P[2]) < Math.hypot(a[0] - P[0], a[1] - P[1], a[2] - P[2]) ? c : a);
+    const fwd = P[0] > e0[0] && BRK !== "earfrontback" ? 1 : -1; // the path's own side of its ear
+    const far = 0.013 * s, near = i => X.earBoxes.some(([lo, hi]) => [0, 1, 2].every(q => Q[i * 3 + q] > lo[q] - far && Q[i * 3 + q] < hi[q] + far));
     for (let i = 0; i < n; i++) {
+      if (BRK !== "slowfit" && !near(i)) continue; // a point over 13 mm from both ears' boxes is near no ear: skipped (only a speed-up)
       for (let it = 0; it < 8; it++) {
         let bd = Infinity, be = null; for (const e of E) { const d = Math.hypot(Q[i * 3] - e[0], Q[i * 3 + 1] - e[1], Q[i * 3 + 2] - e[2]); if (d < bd) { bd = d; be = e; } }
         if (mode === "over") { // off the ear's skin by the hair's own half width and 2 mm, along the ear's outward normal
           const need = (w ? w[Math.min(i, w.length - 1)] : 0) + 0.002 * s; if (bd > 0.012 * s) break;
           const sg = (Q[i * 3] - be[0]) * be[3] + (Q[i * 3 + 1] - be[1]) * be[4] + (Q[i * 3 + 2] - be[2]) * be[5]; if (sg >= need) break;
           for (let q = 0; q < 3; q++) Q[i * 3 + q] += be[3 + q] * (need - sg + 0.0005 * s); moved = true;
-        } else {
+        } else { // behind it, or in front of it for a path that starts in front of the ear (a braid worn over the front)
           const need = 0.009 * s; if (bd >= need) break;
-          Q[i * 3] -= need - bd + 0.001 * s; moved = true;
+          Q[i * 3] += fwd * (need - bd + 0.001 * s); moved = true;
         }
       }
     }
@@ -446,7 +451,10 @@
     if (st.beard && st.beard.on) {
       const bd = st.beard, badj = { cheek_curve: bd.cheek_curve, line: bd.line || "natural", lip_gap: bd.lip_gap === undefined ? 0.0025 : bd.lip_gap, moustache_droop: bd.moustache_droop, shape: bd.shape || "full", natural: !!game.beard_natural && BRK !== "beardstiff" };
       if (badj.line !== "natural") throw new Error("the trimmed (manicured) beard line is not in the game hair yet");
-      const layer = BD.rootLayer(H, badj, game, N.isoClip); X.rec.push({ kind: "beard_shell", P: layer.V, F: layer.F, w: null, lift: null });
+      const lkey = JSON.stringify([badj, ["grid_deg", "grid_mm", "sideburn_top", "sideburn_w", "beard_grid", "mous_part", "mous_fill", "grid_lip_gap", "beard_iso"].map(k => game[k])]);
+      // the root layer depends only on the head and these settings: made once per head and reused by every fitting try
+      const LC = H._rootLayers || (H._rootLayers = new Map()); if (!LC.has(lkey) || BRK === "slowfit") LC.set(lkey, BD.rootLayer(H, badj, game, N.isoClip));
+      const lc = LC.get(lkey), layer = { V: lc.V.slice(), F: lc.F.slice() }; X.rec.push({ kind: "beard_shell", P: layer.V, F: layer.F, w: null, lift: null });
       const brng = R.defaultRng([st.seed, 55]), length = Math.max(bd.length, 0.02);
       const cr = BD.corePath(H, badj, length); // natural: none when there is no room for it 40 mm inside the locks
       if (cr) rec(X, "beard_core_tube", cr.P, cr.w, cr.h);
