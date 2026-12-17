@@ -108,6 +108,11 @@
       <div class="row"><button id="exportFigure" class="primary" title="The figure's own file with the hair added on its head bone; nothing in the figure is changed">Figure with hair</button><button id="exportHair" title="The hair alone, on a bone named head, for adding to the figure in an engine">Hair only</button></div>
       <div id="exportInfo" class="sub" style="margin-top:6px"></div>
     </section>
+    <section class="card" id="swingCard" hidden>
+      <h2>Swing</h2>
+      <div class="row"><button id="swingPlay" title="The approved hair movement on this hair's bones: the head turns, nods and the body bends, then a sudden turn and hold (9 s)">Play the range of motion</button></div>
+      <div id="swingInfo" class="sub" style="margin-top:6px">See the hair swing on its own bones, with the approved settings.</div>
+    </section>
     <details class="card" id="pinNotes" open></details>
     <details class="card" id="displayOpts">
       <summary>Display</summary>
@@ -137,6 +142,7 @@
 <script src="hair/maker.js"></script>
 <script src="hair/rig.js"></script>
 <script src="hair/export.js"></script>
+<script src="hair/spring.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

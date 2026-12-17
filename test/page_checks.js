@@ -13,13 +13,16 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
-  exportclick: "the Export buttons do nothing", exportplace: "the hair exported away from where it was grown (not in the file's frame)",
+  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
 const B = process.env.MESHBARBER_BREAK || "", DIR = path.join(__dirname, "..");
 const EDITS = {
+  swingclick: ["app.js", "$(\"swingPlay\").addEventListener(\"click\", () => playSwing());", "$(\"swingPlay\").addEventListener(\"click\", () => {});"],
+  swingstiff: ["app.js", "headOnly = false;", "headOnly = true;"],
+  swingbody: ["app.js", "b.matrix.fromArray(Lf); b.matrix.decompose(b.position, b.quaternion, b.scale);", ""],
   exportclick: ["app.js", "addEventListener(\"click\", () => exportHair(\"figure\"));", "addEventListener(\"click\", () => {});"],
   exportplace: ["hair/export.js", "const at = p => dir(p).map(x => x * u);", "const at = p => dir(p).map(x => x * u + 0.05);"],
   scalplight: ["app.js", "if (S.showScalp) {", "if (false) {"],
@@ -121,6 +124,17 @@ function copyPage() {
         check("the exported hair lies exactly where it grew on the page", near, b ? "page " + b.min.map(v => v.toFixed(3)) + " to " + b.max.map(v => v.toFixed(3)) + ", file " + lo.map(v => v.toFixed(3)) + " to " + hi.map(v => v.toFixed(3)) : "");
         check("the hair-only file holds the hair on a bone named head", got.hair.g.json.nodes[0].name === "head" && hairMeshes(got.hair.g).length === hairMeshes(got.figure.g).length);
       }
+    }
+    { // stage 6: the swing preview, the approved movement on the hair's own bones
+      const shown = await page.evaluate(() => !document.getElementById("swingCard").hidden);
+      await page.click("#swingPlay"); await page.waitForFunction(() => window.__meshbarber.swing && window.__meshbarber.swing.t > 5.8, null, { timeout: 60000 }).catch(() => {});
+      const mid = await page.evaluate(() => window.__meshbarber.swing || null), ppu = await page.evaluate(() => window.__meshbarber.figure.report.head.units);
+      await page.screenshot({ path: path.join(tmp, "swing.png") });
+      check("with hair grown, Play the range of motion turns the head and the body", shown && !!mid && mid.headTurn > 20, mid ? "head turned " + mid.headTurn.toFixed(0) + " degrees" : "nothing played");
+      check("the tail swings on its own bones: by the nod it has left where the head alone would carry it by 2 cm or more", !!mid && mid.lag > 0.02 * ppu, mid ? (mid.lag / ppu * 100).toFixed(1) + " cm" : "");
+      await page.waitForFunction(() => window.__meshbarber.swing && window.__meshbarber.swing.playing === false, null, { timeout: 30000 }).catch(() => {});
+      const end = await page.evaluate(() => ({ s: window.__meshbarber.swing, box: window.__meshbarberApi.hairBox(), info: document.getElementById("swingInfo").textContent }));
+      check("at the end the figure and the hair are back as they were, and the card says what swung", !!end.s && end.s.playing === false && JSON.stringify(end.box) === JSON.stringify(hs.box) && /chain/.test(end.info), end.info);
     }
     // kept in this browser
     await page.click("#step-receded"); await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);

@@ -192,6 +192,7 @@
     showStyles(); remember();
   }
   function clearHair() {
+    stopSwing();
     while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     S.hair = null;
   }
@@ -259,8 +260,59 @@
     S.exported = { which, name, size: out.bytes.length, bones: out.bones };
     return S.exported;
   }
+  /* ---------- swing: the approved hair movement on the hair's own bones (hair/spring.js) ---------- */
+  const ANIMATED = ["spine_01", "spine_02", "spine_03", "spine_04", "neck_01", "head"];
+  function stopSwing() {
+    const W = S.swingRun; if (!W) return; S.swingRun = null;
+    for (const [b, m] of W.restLocals) { b.matrix.copy(m); b.matrix.decompose(b.position, b.quaternion, b.scale); }
+    for (const x of W.meshes) { x.pos.array.set(x.V0); x.pos.needsUpdate = true; x.nor.array.set(x.N0); x.nor.needsUpdate = true; }
+    $("swingPlay").textContent = "Play the range of motion"; kick(300);
+  }
+  async function playSwing() {
+    if (S.swingRun) { stopSwing(); return null; }
+    const h = S.hair, f = S.figure; if (!h || !f || !f.report.ok || !f.object) return null;
+    showLoading("Fitting the swing to this hair…"); await new Promise(r => setTimeout(r, 30));
+    const SW = window.MeshBarberSpring, sim = SW.setup(f.report, h.res), P = SW.player(sim), rest = SW.restBones(sim);
+    hideLoading();
+    if (!sim.chains.length) { $("swingInfo").textContent = "Nothing on this hair hangs free, so it moves with the head alone."; return (S.swing = { chains: 0 }); }
+    // the figure's bones in the page, by name, and the hair's meshes with their weights
+    const bones = {}; f.object.traverse(o => { if (o.isBone) bones[o.name] = o; });
+    const restLocals = ANIMATED.filter(n => bones[n]).map(n => { const b = bones[n]; b.updateMatrix(); return [b, b.matrix.clone()]; });
+    const g = hairRoot.children[0], meshes = [];
+    sim.parts.forEach(([nm], i) => { const m = g.getObjectByName(nm); if (!m) return; const pos = m.geometry.attributes.position, nor = m.geometry.attributes.normal; meshes.push({ pos, nor, V0: Float32Array.from(pos.array), N0: Float32Array.from(nor.array), w: sim.R.weights[i] }); });
+    const B = sim.B, Fm = B.Fm, Fi = B.Fi, run = { restLocals, meshes, t0: performance.now(), lag: 0, moved: 0, headTurn: 0 };
+    const hb = bones.head, q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(); if (hb) { hb.updateWorldMatrix(true, false); hb.getWorldQuaternion(q0); }
+    S.swingRun = run; $("swingPlay").textContent = "Stop"; P.at(0);
+    const tick = () => {
+      if (S.swingRun !== run) return;
+      const t = run.hold !== undefined ? run.hold : (performance.now() - run.t0) / 1000, st = P.at(Math.min(t, P.dur)); // hold: a still for pictures (holdSwing)
+      // the body posed: each animated bone's own turn, from the hair frame back into the file's
+      for (const [b] of restLocals) {
+        const j = B.byName.get(b.name), pj = B.parent[j], L = SW.m4mul(SW.m4inv(st.body[pj]), st.body[j]), Lf = SW.m4mul(Fm, SW.m4mul(L, Fi));
+        b.matrix.fromArray(Lf); b.matrix.decompose(b.position, b.quaternion, b.scale);
+      }
+      // the hair: each point carried by its bones (positions and normals)
+      const C = SW.carries(sim, st, rest), headOnly = false; // (true: the hair carried by the head alone)
+      for (const x of meshes) {
+        const J = headOnly ? new Uint16Array(x.w.J.length) : x.w.J, Wt = headOnly ? Float32Array.from({ length: x.w.W.length }, (_, k) => (k % 4 ? 0 : 1)) : x.w.W;
+        SW.skin(x.V0, J, Wt, C, x.pos.array); x.pos.needsUpdate = true;
+        const R = C.map(M => { const r = Float64Array.from(M); r[12] = r[13] = r[14] = 0; return r; });
+        SW.skin(x.N0, J, Wt, R, x.nor.array); x.nor.needsUpdate = true;
+        // how far the hair has left where the head alone would have carried it (the swing), and how far it moved
+        const H = C[0], A = x.pos.array, V = x.V0;
+        for (let v = 0; v < V.length; v += 30) { const q = SW.m4pt(H, [V[v], V[v + 1], V[v + 2]]); run.lag = Math.max(run.lag, Math.hypot(A[v] - q[0], A[v + 1] - q[1], A[v + 2] - q[2])); run.moved = Math.max(run.moved, Math.hypot(A[v] - V[v], A[v + 1] - V[v + 1], A[v + 2] - V[v + 2])); }
+      }
+      // the figure's own head bone in the page, turned
+      if (hb) { hb.updateWorldMatrix(true, false); hb.getWorldQuaternion(q1); run.headTurn = Math.max(run.headTurn, q0.angleTo(q1) * 180 / Math.PI); }
+      S.swing = { chains: sim.chains.length, bones: sim.R.bones.length, t, lag: run.lag, moved: run.moved, headTurn: run.headTurn, playing: true };
+      kick(100);
+      if (t > P.dur + 1) { stopSwing(); S.swing.playing = false; $("swingInfo").textContent = sim.chains.length + " chain" + (sim.chains.length > 1 ? "s" : "") + " swung on " + (sim.R.bones.length - 1) + " hair bones; the hair swung up to " + Math.round(run.lag * 100 / f.report.head.units) + " cm from where the head alone would carry it."; return; }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick); return run;
+  }
   function showHairInfo() {
-    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = "";
+    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = ""; $("swingCard").hidden = !h;
     el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
   }
   async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; S.style = id; showStyles(); await makeHair(id); remember(); return S.hair; }
@@ -285,7 +337,7 @@
     await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
-  $("exportFigure").addEventListener("click", () => exportHair("figure")); $("exportHair").addEventListener("click", () => exportHair("hair"));
+  $("swingPlay").addEventListener("click", () => playSwing()); $("exportFigure").addEventListener("click", () => exportHair("figure")); $("exportHair").addEventListener("click", () => exportHair("hair"));
   recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
 
   /* ---------- pointer: MeshTailor's view moves; a plain click drops a pin note while Pin a note is on ---------- */
@@ -437,7 +489,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair,
+  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair, playSwing, holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();
