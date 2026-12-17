@@ -13,12 +13,15 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
+  exportclick: "the Export buttons do nothing", exportplace: "the hair exported away from where it was grown (not in the file's frame)",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
 const B = process.env.MESHBARBER_BREAK || "", DIR = path.join(__dirname, "..");
 const EDITS = {
+  exportclick: ["app.js", "addEventListener(\"click\", () => exportHair(\"figure\"));", "addEventListener(\"click\", () => {});"],
+  exportplace: ["hair/export.js", "const at = p => dir(p).map(x => x * u);", "const at = p => dir(p).map(x => x * u + 0.05);"],
   scalplight: ["app.js", "if (S.showScalp) {", "if (false) {"],
   stepclick: ["app.js", "addEventListener(\"click\", () => setStep(s));", "addEventListener(\"click\", () => {});"],
   refusal: ["app.js", "v.className = \"verdict no\";", "v.className = \"verdict ok\";"],
@@ -97,6 +100,27 @@ function copyPage() {
       const bd = await page.evaluate(() => { const h = window.__meshbarber.hair; return h && { beard: h.res.beard, n: h.res.counts.beard || 0, tris: h.headTris }; });
       check("picking the short full beard grows it on Top knot and tail, within the budget", !!bd && bd.beard && bd.n > 10 && bd.tris <= 12000, JSON.stringify(bd));
       await page.click("#beards button[data-beard='']"); await page.waitForTimeout(50); await page.waitForFunction(() => window.__meshbarber.hair && !window.__meshbarber.hair.res.beard, null, { timeout: 60000 }).catch(() => {});
+    }
+    { // stage 5: export, the figure's file with the hair and the hair alone
+      const G = require("../glb_core.js"), shown = await page.evaluate(() => !document.getElementById("exportCard").hidden);
+      const got = {};
+      for (const [btn, key] of [["#exportFigure", "figure"], ["#exportHair", "hair"]]) {
+        const dl = page.waitForEvent("download", { timeout: 60000 }).catch(() => null); await page.click(btn); const d = await dl;
+        if (d) { const p = path.join(tmp, key + ".glb"); await d.saveAs(p); got[key] = { name: d.suggestedFilename(), g: G.parse(new Uint8Array(fs.readFileSync(p))) }; }
+      }
+      const orig = G.parse(new Uint8Array(fs.readFileSync(F.TOBB))), ok = !!(got.figure && got.hair);
+      const hairMeshes = g => g.json.nodes.filter(n => n.mesh !== undefined && /^hair_/.test(n.name));
+      check("with hair grown, the Export card's two buttons download the figure with its hair and the hair alone", shown && ok && /_with_hair\.glb$/.test(got.figure.name) && /_hair\.glb$/.test(got.hair.name), ok ? got.figure.name + ", " + got.hair.name : "no download");
+      if (ok) {
+        const fj = got.figure.g.json, kept = orig.json.accessors.every((a, i) => JSON.stringify(a) === JSON.stringify(fj.accessors[i])) && Buffer.compare(Buffer.from(orig.bin), Buffer.from(got.figure.g.bin.subarray(0, orig.bin.length))) === 0;
+        check("the downloaded figure keeps all of its own file and adds the hair, skinned, on the head bone", kept && hairMeshes(got.figure.g).length > 0 && hairMeshes(got.figure.g).every(n => n.skin !== undefined), hairMeshes(got.figure.g).length + " hair meshes");
+        // the hair in the file lies where it was grown on the page (the head's own crown inside the hair's box)
+        const { world } = G.nodeWorlds(fj), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+        for (const n of hairMeshes(got.figure.g)) { const P = got.figure.g.accessor(fj.meshes[n.mesh].primitives[0].attributes.POSITION); for (let v = 0; v < P.length; v += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[v + k]); hi[k] = Math.max(hi[k], P[v + k]); } }
+        const b = await page.evaluate(() => window.__meshbarberApi.hairBox()), near = b && [0, 1, 2].every(k => Math.abs(b.min[k] - lo[k]) < 0.002 && Math.abs(b.max[k] - hi[k]) < 0.002);
+        check("the exported hair lies exactly where it grew on the page", near, b ? "page " + b.min.map(v => v.toFixed(3)) + " to " + b.max.map(v => v.toFixed(3)) + ", file " + lo.map(v => v.toFixed(3)) + " to " + hi.map(v => v.toFixed(3)) : "");
+        check("the hair-only file holds the hair on a bone named head", got.hair.g.json.nodes[0].name === "head" && hairMeshes(got.hair.g).length === hairMeshes(got.figure.g).length);
+      }
     }
     // kept in this browser
     await page.click("#step-receded"); await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);

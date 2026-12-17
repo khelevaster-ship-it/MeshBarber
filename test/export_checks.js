@@ -1,0 +1,188 @@
+// Export checks (plan stage 5, node): the hair written into the figure's file on the head bone, with its own small
+// bones for what hangs free (tails, braids, long locks, long beards; at most 16), and a hair-only file; then the
+// Blender round trip: Blender opens the file as one skeleton, the hair sits where it was made, follows the head when
+// the head turns, swings with its own bones and nothing else, and Blender's own export keeps the bones and the hair.
+//   node test/export_checks.js
+// Blender: the bpy module (pip install bpy) or Blender itself. MESHBARBER_BPY names the Python that has bpy, or
+// MESHBARBER_BLENDER the blender program; otherwise python3 and blender on the path are tried.
+"use strict";
+const fs = require("fs"), path = require("path"), os = require("os"), zlib = require("zlib"), cp = require("child_process");
+const { check, done } = require("./check.js");
+const BREAKS = {
+  nohangline: "no hang line: hair on the head counted as hanging free",
+  oneclump: "every free piece in one chain (a curtain of locks not split)",
+  beardsplit: "a beard split into many chains",
+  manychains: "no limit on how many chains",
+  toomanybones: "no limit of 16 hair bones",
+  perpoint: "each point weighted on its own (a card pulled apart between two chains)",
+  hardweights: "no blend between the bones (hair kinks at each joint)",
+  nosource: "a card not following the strand it was made from (nearest strand instead)",
+  norows: "a card's rows placed by nearest point, not by their place along the card",
+  noweights: "the hair written on the head bone alone (nothing swings)",
+  bonematrix: "hair bones written as one matrix each (no clip can move them)",
+  bonesroot: "every hair bone hung on the head, not one after another down its chain",
+  bodytouch: "a part of the figure's file rewritten",
+};
+module.exports = { BREAKS };
+if (require.main !== module) return;
+
+const ROOT = path.join(__dirname, ".."), D = path.join(__dirname, "data");
+const G = require("../glb_core.js"), HC = require("../head_core.js"), M = require("../hair/maker.js"), EX = require("../hair/export.js");
+const RIG = require("../hair/rig.js"), GO = require("../hair/glb_out.js"), CA = require("../hair/cards.js");
+const rules = JSON.parse(fs.readFileSync(path.join(ROOT, "skeleton_rules.json"), "utf8")), LM = HC.LM;
+const a = CA.atlas(), PNG = EX.pngFile(a.width, a.height, zlib.deflateSync(EX.pngScanlines(a.rgba, a.width, a.height)));
+
+// ---------- 1. the bones, on every style (the cast heads: no figure needed) ----------
+const read = f => { const b = fs.readFileSync(path.join(D, f)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+const HEADS = { man: "h01_offline_head.f32", woman: "hair/h02.f32", girl: "hair/h04.f32", boy: "hair/h04.f32" };
+const runs = [];
+for (const s of M.STYLES) for (const who of s.for) for (const bd of who === "man" ? [undefined, "long_full"] : [undefined]) {
+  const r = M.make(read(HEADS[who]), s, LM, who, bd), parts = GO.hairParts(r.H, r).filter(p => p[3]), R = RIG.rig(r, parts);
+  runs.push({ name: s.name + (bd ? " + long beard" : "") + " (" + who + ")", id: s.id, bd, r, parts, R });
+}
+const said = f => runs.filter(f).map(x => x.name);
+let worst = said(x => x.R.bones.length > RIG.MAX_BONES);
+check("every style: at most 16 hair bones", !worst.length, worst.join("; ") || "most " + Math.max(...runs.map(x => x.R.bones.length)));
+worst = said(x => x.R.chains.length > RIG.MAX_CHAINS);
+check("every style: at most 8 chains", !worst.length, worst.join("; ") || "most " + Math.max(...runs.map(x => x.R.chains.length)));
+worst = said(x => x.R.chains.filter(c => c.sort === "beard").length > 1);
+check("a beard swings as one: one chain", !worst.length, worst.join("; "));
+const by = (id, bd) => runs.find(x => x.id === id && x.bd === bd);
+const kinds = id => by(id).R.chains.map(c => c.name + " " + c.n).join(", ");
+check("short hair hangs nowhere: no bones for the rough crop, the short mop, the low knot", ["rough_crop", "short_mop", "low_knot"].every(id => by(id).R.bones.length === 0), ["rough_crop", "short_mop", "low_knot"].map(id => by(id).R.bones.length).join(", "));
+check("two braids: one chain each side, 2 bones each", by("two_braids").R.chains.length === 2 && by("two_braids").R.chains.every(c => c.n === 2) && by("two_braids").R.chains.map(c => c.side).sort().join() === "l,r", kinds("two_braids"));
+check("the long back braid: one chain of 4 bones", by("back_braid").R.chains.length === 1 && by("back_braid").R.bones.length === 4, kinds("back_braid"));
+check("the tail at the nape: a chain of its own", by("nape_tail").R.chains.some(c => c.sort === "tail" && c.n >= 2), kinds("nape_tail"));
+check("long loose locks: the curtain made into several chains (back and both sides)", by("thinning_locks").R.chains.filter(c => c.sort === "long").length >= 4 && ["back", "l", "r"].every(sd => by("thinning_locks").R.chains.some(c => c.side === sd)), kinds("thinning_locks"));
+check("a long beard: one chain", by("rough_crop", "long_full").R.chains.length === 1 && by("rough_crop", "long_full").R.chains[0].sort === "beard", kinds("rough_crop") + " / with the long beard: " + by("rough_crop", "long_full").R.chains.map(c => c.name).join());
+
+// weights: anchored above the hang line, carried below it, whole pieces, smooth
+function hangOf(H) { const V = H.v, P = LM.points; let ex = 0; const e = [...LM.ear_l, ...LM.ear_r]; for (const i of e) ex += V[i * 3]; ex /= e.length; const hi = Math.max(V[P.chin * 3 + 2], V[P.nape * 3 + 2]); return [p => (p[0] > ex ? V[P.chin * 3 + 2] : V[P.nape * 3 + 2]), hi]; }
+let above = [], under = [0, 0], split = [], jump = 0, sums = 0, strayed = [], owned = 0;
+for (const x of runs) {
+  const [line, top] = hangOf(x.r.H), s = x.r.H.scale, chainOf = []; x.R.chains.forEach(c => c.bones.forEach(() => chainOf.push(c.name)));
+  x.parts.forEach(([nm, V, F], i) => {
+    const { J, W } = x.R.weights[i], n = V.length / 3;
+    for (let v = 0; v < n; v++) {
+      const p = [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]], h = line(p), sw = W[v * 4] + W[v * 4 + 1] + W[v * 4 + 2] + W[v * 4 + 3], onHair = J[v * 4] > 0 || W[v * 4] < 1;
+      if (Math.abs(sw - 1) > 1e-5) sums++;
+      if (p[2] > top + 0.025 * s && onHair) above.push(x.name + " " + nm);
+      if (x.R.bones.length && p[2] < h - 0.06 * s) { under[1]++; if (onHair) under[0]++; }
+    }
+    // whole pieces: every point of one connected piece on the head or one chain
+    const up = Int32Array.from({ length: n }, (_, k) => k), find = k => { while (up[k] !== k) { up[k] = up[up[k]]; k = up[k]; } return k; };
+    for (let t = 0; t < F.length; t += 3) { const r0 = find(F[t]); up[find(F[t + 1])] = r0; up[find(F[t + 2])] = r0; }
+    const ch = new Map(); for (let v = 0; v < n; v++) for (let c = 0; c < 4; c++) if (W[v * 4 + c] > 0 && J[v * 4 + c] > 0) { const r0 = find(v); if (!ch.has(r0)) ch.set(r0, new Set()); ch.get(r0).add(chainOf[J[v * 4 + c] - 1]); }
+    for (const st of ch.values()) if (st.size > 1) split.push(x.name + " " + nm);
+    // a piece made from a hanging strand: on that strand's chain
+    const src = x.parts[i][3].R, home = new Map(); x.R.chains.forEach(c => c.members.forEach(ri => home.set(ri, c.name)));
+    for (const [r0, st] of ch) { const h = home.get(src[r0]); if (h === undefined) continue; owned++; if (!st.has(h) || st.size !== 1) strayed.push(x.name + " " + nm); }
+    // smooth: along every edge a bone's weight changes by no more than 1 for every 12 mm (scaled with the head); the
+    // blend between two bones' middles is gentler (half a bone, 25 mm or more), the margin is for tubes at a bend; edges under 5 mm
+    // count as 5 mm
+    const wOf = v => { const o = {}; for (let c = 0; c < 4; c++) if (W[v * 4 + c] > 0) o[J[v * 4 + c]] = (o[J[v * 4 + c]] || 0) + W[v * 4 + c]; return o; };
+    for (let t = 0; t < F.length; t += 3) for (const [p0, p1] of [[F[t], F[t + 1]], [F[t + 1], F[t + 2]]]) { const A = wOf(p0), B = wOf(p1); for (const k of new Set([...Object.keys(A), ...Object.keys(B)])) { const L = Math.max(0.005 * s, Math.hypot(V[p0 * 3] - V[p1 * 3], V[p0 * 3 + 1] - V[p1 * 3 + 1], V[p0 * 3 + 2] - V[p1 * 3 + 2])); jump = Math.max(jump, (Math.abs((A[k] || 0) - (B[k] || 0)) - 0.05) / (L / (0.012 * s))); } }
+  });
+}
+check("every point's weights add up to 1", sums === 0, sums + " points off");
+check("hair on the head stays on the head: nothing 25 mm above the hang line (the higher of the chin and the nape) moves with a hair bone", !above.length, above.length ? above.length + " points, first " + above[0] : "");
+check("hair hanging free moves with its bones: 90% or more of the hair 6 cm below the hang line carries a hair bone", under[1] > 1000 && under[0] / under[1] >= 0.9, under[0] + " of " + under[1]);
+check("every card or tube made from a hanging strand swings with that strand's own chain", strayed.length === 0 && owned > 500, strayed.slice(0, 3).join("; ") || owned + " pieces");
+check("no piece of hair (a card, a tube) pulled between two chains", !split.length, split.slice(0, 3).join("; ") + (split.length > 3 ? " and " + (split.length - 3) + " more" : ""));
+check("the weights blend from bone to bone (no faster than all of a weight over 12 mm)", jump <= 1, "steepest " + jump.toFixed(2) + " of that");
+const again = RIG.rig(by("thinning_locks", "long_full").r, by("thinning_locks", "long_full").parts);
+check("the same hair gives the same bones and weights", JSON.stringify(again.bones) === JSON.stringify(by("thinning_locks", "long_full").R.bones) && again.weights.every((w, i) => Buffer.compare(Buffer.from(w.W.buffer), Buffer.from(by("thinning_locks", "long_full").R.weights[i].W.buffer)) === 0));
+
+// ---------- 2. the files, on real figures ----------
+const FIGS = [["tobb_dressed.glb", "man", "thinning_locks", "long_full"], ["tobb_dressed.glb", "man", "back_braid"], ["tobb_dressed.glb", "man", "rough_crop"], ["boy_dressed.glb", "boy", "top_knot_tail"]];
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mbexport-")), made = [];
+for (const [file, who, style, beard] of FIGS) {
+  const bytes = new Uint8Array(fs.readFileSync(path.join(D, file))), rep = HC.readFigure(bytes, rules), res = M.make(rep.head.V, style, LM, who, beard);
+  const fig = G.parse(bytes), t = Date.now(), f = EX.figureFile(fig, rep, res, PNG), ms = Date.now() - t, hw = G.nodeWorlds(fig.json).world[rep.skel.nodes[rep.headBone]], h = EX.hairFile(rep, res, PNG, hw);
+  made.push({ name: style + (beard ? " + " + beard : "") + " on " + file, file, fig, rep, res, f, h, ms, out: G.parse(f.bytes), hair: G.parse(h.bytes) });
+}
+const one = made[0];
+// nothing of the figure rewritten
+function untouched(m) {
+  const o = m.fig.json, n = m.out.json, bad = [];
+  for (const k of ["accessors", "bufferViews", "images", "materials", "meshes", "skins", "textures", "samplers"]) (o[k] || []).forEach((e, i) => { if (JSON.stringify(e) !== JSON.stringify(n[k][i])) bad.push(k + " " + i); });
+  const hn = m.rep.skel.nodes[m.rep.headBone];
+  o.nodes.forEach((e, i) => { const a = Object.assign({}, e), b = Object.assign({}, n.nodes[i]); if (i === hn) { b.children = (b.children || []).slice(0, (a.children || []).length); if (!a.children && !b.children.length) delete b.children; } if (JSON.stringify(a) !== JSON.stringify(b)) bad.push("node " + (e.name || i)); });
+  const sc = o.scenes[o.scene || 0].nodes, sc2 = n.scenes[n.scene || 0].nodes; if (JSON.stringify(sc) !== JSON.stringify(sc2.slice(0, sc.length))) bad.push("scene");
+  if (Buffer.compare(Buffer.from(m.fig.bin), Buffer.from(m.out.bin.subarray(0, m.fig.bin.length))) !== 0) bad.push("data");
+  return bad;
+}
+const touched = made.map(m => [m.name, untouched(m)]).filter(x => x[1].length);
+check("the figure's own file kept as it was: every accessor, picture, material, mesh, skin, bone and byte; only the head bone's children and the scene's list grow", !touched.length, touched.map(x => x[0] + ": " + x[1].slice(0, 4).join(", ")).join("; "));
+// the hair bones
+const bonesOf = m => m.out.json.nodes.map((nd, i) => [nd, i]).filter(([nd]) => /^hair_/.test(nd.name || "") && nd.mesh === undefined);
+const par = j => { const p = new Int32Array(j.nodes.length).fill(-1); j.nodes.forEach((nd, i) => (nd.children || []).forEach(c => { p[c] = i; })); return p; };
+let chainBad = [];
+for (const m of made) {
+  const P = par(m.out.json), hn = m.rep.skel.nodes[m.rep.headBone];
+  for (const [nd, i] of bonesOf(m)) { const k = +nd.name.slice(-2), want = k === 1 ? hn : P[i] >= 0 && m.out.json.nodes[P[i]].name === nd.name.slice(0, -2) + String(k - 1).padStart(2, "0") ? P[i] : -2; if (P[i] !== want) chainBad.push(m.name + " " + nd.name); }
+}
+check("the hair bones hang from the head bone, one after another down each chain", !chainBad.length && bonesOf(one).length >= 8, chainBad.slice(0, 3).join("; ") || bonesOf(one).length + " bones on " + one.name);
+check("the hair bones are written as place, turn and size (so a clip can move them), never one matrix", made.every(m => bonesOf(m).every(([nd]) => !nd.matrix && nd.rotation)));
+const clash = made.filter(m => { const names = m.out.json.nodes.map(nd => nd.name); return bonesOf(m).some(([nd]) => names.filter(x => x === nd.name).length > 1); });
+check("every hair bone's name is its own (hair_ before it, none the body's)", !clash.length && made.every(m => bonesOf(m).every(([nd]) => /^hair_[a-z]+(_[a-z]+)?(_\d)?_\d\d$/.test(nd.name))), bonesOf(one).map(([nd]) => nd.name).slice(0, 4).join(", "));
+check("no bones where nothing hangs (the rough crop): the hair on the head bone alone", bonesOf(made[2]).length === 0 && made[2].f.parts > 0);
+// skinned at rest, the hair lies exactly where it was made
+function restGap(g) {
+  const j = g.json, { world } = G.nodeWorlds(j); let gap = 0, n = 0;
+  j.nodes.forEach(nd => {
+    if (nd.mesh === undefined || nd.skin === undefined || !/^hair_/.test(j.meshes[nd.mesh].name)) return;
+    const sk = j.skins[nd.skin], ibm = g.accessor(sk.inverseBindMatrices), Ms = sk.joints.map((jn, k) => G.mul(world[jn], ibm.subarray(k * 16, k * 16 + 16)));
+    for (const pr of j.meshes[nd.mesh].primitives) {
+      const P = g.accessor(pr.attributes.POSITION), J = g.raw(pr.attributes.JOINTS_0), W = g.accessor(pr.attributes.WEIGHTS_0);
+      for (let v = 0; v < P.length / 3; v++) { const q = [0, 0, 0]; for (let c = 0; c < 4; c++) { const w = W[v * 4 + c]; if (!w) continue; const A = Ms[J[v * 4 + c]]; for (let k = 0; k < 3; k++) q[k] += w * (A[k] * P[v * 3] + A[4 + k] * P[v * 3 + 1] + A[8 + k] * P[v * 3 + 2] + A[12 + k]); } gap = Math.max(gap, Math.hypot(q[0] - P[v * 3], q[1] - P[v * 3 + 1], q[2] - P[v * 3 + 2])); n++; }
+    }
+  });
+  return [gap * 1000, n];
+}
+const rg = made.map(m => restGap(m.out)), rh = made.map(m => restGap(m.hair));
+check("skinned at rest, the hair lies exactly where it was made (both files, within 0.01 mm)", rg.concat(rh).every(([g, n]) => g < 0.01 && n > 0), "largest " + Math.max(...rg.concat(rh).map(x => x[0])).toExponential(1) + " mm");
+// the hair-only file: the same hair, on a head bone where the figure's is
+const hairSame = made.every(m => {
+  const a = m.out.json, b = m.hair.json, hn = m.rep.skel.nodes[m.rep.headBone], { world } = G.nodeWorlds(b), hw = G.nodeWorlds(m.fig.json).world[hn];
+  const mesh = (j, g) => j.nodes.filter(nd => nd.mesh !== undefined && /^hair_/.test(nd.name)).map(nd => Array.from(g.accessor(j.meshes[nd.mesh].primitives[0].attributes.POSITION)));
+  const bn = j => j.nodes.filter(nd => /^hair_/.test(nd.name) && nd.mesh === undefined).map(nd => nd.name);
+  return b.nodes[0].name === "head" && world[0].every((x, i) => Math.abs(x - hw[i]) < 1e-6) && JSON.stringify(mesh(a, m.out)) === JSON.stringify(mesh(b, m.hair)) && JSON.stringify(bn(a)) === JSON.stringify(bn(b));
+});
+check("the hair-only file: the same hair and hair bones, on a bone named head where the figure's head bone is", hairSame);
+const twice = EX.figureFile(one.fig, one.rep, one.res, PNG).bytes;
+check("the same figure and hair give the same file, byte for byte", Buffer.compare(Buffer.from(twice), Buffer.from(one.f.bytes)) === 0);
+check("each file written in under 3 s", made.every(m => m.ms < 3000), made.map(m => (m.ms / 1000).toFixed(1) + " s").join(", "));
+
+// ---------- 3. Blender: open, pose, write back ----------
+function blender() {
+  const tries = [];
+  if (process.env.MESHBARBER_BPY) tries.push([process.env.MESHBARBER_BPY, []]);
+  if (process.env.MESHBARBER_BLENDER) tries.push([process.env.MESHBARBER_BLENDER, ["-b", "--factory-startup", "-P"]]);
+  tries.push(["/tmp/bpyenv/bin/python", []], ["python3", []], ["blender", ["-b", "--factory-startup", "-P"]]);
+  for (const [exe, pre] of tries) { const r = cp.spawnSync(exe, pre.length ? pre.concat([path.join(__dirname, "blender_probe.py")]) : ["-c", "import bpy"], { encoding: "utf8" }); if (r.status === 0) return [exe, pre]; }
+  return null;
+}
+const B = blender();
+check("Blender found (the bpy module, or Blender itself)", !!B, B ? B[0] : "install it with: pip install bpy (or set MESHBARBER_BPY / MESHBARBER_BLENDER)");
+if (B) {
+  const run = (src) => { const dst = src.replace(/\.glb$/, "_blender.glb"), r = cp.spawnSync(B[0], B[1].concat([path.join(__dirname, "blender_check.py"), "--", src, dst]), { encoding: "utf8", maxBuffer: 1 << 26 }); const line = (r.stdout || "").split("\n").find(l => l.startsWith("BLENDER_JSON ")); return line ? JSON.parse(line.slice(13)) : { error: (r.stderr || "").slice(-400) }; };
+  const ff = path.join(tmp, "figure.glb"), hf = path.join(tmp, "hair.glb"); fs.writeFileSync(ff, one.f.bytes); fs.writeFileSync(hf, one.h.bytes);
+  const bf = run(ff), bh = run(hf);
+  check("Blender opens both files", !bf.error && !bh.error, (bf.error || bh.error || "").replace(/\s+/g, " "));
+  if (!bf.error && !bh.error) {
+    const want = one.f.bones, body = one.fig.json.skins[one.rep.body.skin].joints.length;
+    check("Blender: the figure is one skeleton, the body's bones and the hair bones together", bf.armatures.length === 1 && Object.keys(bf.bones).length === body + want.length && want.every(b => b in bf.bones), bf.armatures.length + " skeletons, " + Object.keys(bf.bones).length + " bones (" + body + " + " + want.length + ")");
+    check("Blender: each hair bone hangs from the head bone or the bone above it in its chain", want.every(b => { const k = +b.slice(-2); return bf.bones[b] === (k === 1 ? "head" : b.slice(0, -2) + String(k - 1).padStart(2, "0")); }));
+    const hm = Object.entries(bf.meshes).filter(([n]) => /^hair_/.test(n));
+    check("Blender: every hair mesh is on the skeleton, with a weight group for each hair bone it uses", hm.length === one.f.parts && hm.every(([, m]) => m.armature && m.groups.includes("head")), hm.length + " hair meshes");
+    check("Blender: at rest the hair lies where it was made (within 0.01 mm)", bf.rest < 0.01 && bh.rest < 0.01, bf.rest.toExponential(1) + " / " + bh.rest.toExponential(1) + " mm");
+    check("Blender: the head turned 25 degrees carries its hair with it rigidly", bf.head_turn.gap < 0.05 && bf.head_turn.moved > 20, "off by " + bf.head_turn.gap.toFixed(3) + " mm, moved up to " + bf.head_turn.moved.toFixed(0) + " mm");
+    const sw = Object.entries(bf.swing);
+    check("Blender: each chain's first bone swings its hair and nothing else", sw.length === one.f.chains.length && sw.every(([, s]) => s.moved > 20 && s.stray < 0.01), sw.map(([n, s]) => n + " " + s.moved).join(", "));
+    check("Blender's own export keeps the skeleton, the hair bones and the hair meshes", bf.out.armatures === 1 && want.every(b => bf.out.bones[b] === bf.bones[b]) && bf.out.meshes.length === one.f.parts, Object.keys(bf.out.bones).length + " bones, " + bf.out.meshes.length + " hair meshes");
+    check("Blender: the hair-only file is the head bone and the hair bones, the hair on them", bh.armatures.length === 1 && Object.keys(bh.bones).length === want.length + 1 && bh.bones.head === null && bh.out.meshes.length === one.h.parts);
+  }
+}
+fs.rmSync(tmp, { recursive: true, force: true });
+done();

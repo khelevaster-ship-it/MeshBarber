@@ -239,8 +239,28 @@
     if ((m = /^(\d+) head triangles: (.*)$/.exec(line))) return Number(m[1]).toLocaleString("en") + " triangles, over budget, so " + m[2].split(", ").map(k => FIT_WORDS[k.split(" ")[0]] || k).join(" and ");
     return line;
   }
+  /* ---------- export: the figure's file with the hair, or the hair alone (hair/export.js) ---------- */
+  let pngCache = null;
+  async function strandPng() { // the strand picture as a PNG, deflated by the browser
+    if (pngCache) return pngCache;
+    const a = window.MeshBarberCards.atlas(), raw = window.MeshBarberExport.pngScanlines(a.rgba, a.width, a.height);
+    const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+    return (pngCache = window.MeshBarberExport.pngFile(a.width, a.height, z));
+  }
+  function save(bytes, name) { const u = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  async function exportHair(which) {
+    const h = S.hair, f = S.figure; if (!h || !f || !f.report.ok) return null;
+    const EX = window.MeshBarberExport, png = await strandPng(), fig = GlbCore.parse(f.bytes), base = f.name.replace(/\.glb$/i, "");
+    let out;
+    if (which === "figure") out = EX.figureFile(fig, f.report, h.res, png);
+    else { const hw = GlbCore.nodeWorlds(fig.json).world[f.report.skel.nodes[f.report.headBone]]; out = EX.hairFile(f.report, h.res, png, hw); }
+    const name = base + (which === "figure" ? "_with_hair.glb" : "_hair.glb"); save(out.bytes, name);
+    $("exportInfo").textContent = name + ": " + (out.bones.length ? out.bones.length + " hair bone" + (out.bones.length > 1 ? "s" : "") + " for what hangs free, on the head bone" : "no hair bones (nothing hangs free); the hair follows the head bone") + ".";
+    S.exported = { which, name, size: out.bytes.length, bones: out.bones };
+    return S.exported;
+  }
   function showHairInfo() {
-    const h = S.hair, el = $("hairInfo");
+    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = "";
     el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
   }
   async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; S.style = id; showStyles(); await makeHair(id); remember(); return S.hair; }
@@ -265,6 +285,7 @@
     await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
+  $("exportFigure").addEventListener("click", () => exportHair("figure")); $("exportHair").addEventListener("click", () => exportHair("hair"));
   recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
 
   /* ---------- pointer: MeshTailor's view moves; a plain click drops a pin note while Pin a note is on ---------- */
@@ -416,7 +437,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard,
+  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair,
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

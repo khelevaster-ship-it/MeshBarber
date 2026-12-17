@@ -103,6 +103,11 @@
       <div id="hairInfo" class="sub" style="margin-top:6px">Pick a style to grow it on this head.</div>
       <div class="soon">Built-in styles and beards for now; other heads' fitting and your own styles come in later stages.</div>
     </section>
+    <section class="card" id="exportCard" hidden>
+      <h2>Export</h2>
+      <div class="row"><button id="exportFigure" class="primary" title="The figure's own file with the hair added on its head bone; nothing in the figure is changed">Figure with hair</button><button id="exportHair" title="The hair alone, on a bone named head, for adding to the figure in an engine">Hair only</button></div>
+      <div id="exportInfo" class="sub" style="margin-top:6px"></div>
+    </section>
     <details class="card" id="pinNotes" open></details>
     <details class="card" id="displayOpts">
       <summary>Display</summary>
@@ -130,6 +135,8 @@
 <script src="hair/styles.js"></script>
 <script src="hair/library.js"></script>
 <script src="hair/maker.js"></script>
+<script src="hair/rig.js"></script>
+<script src="hair/export.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

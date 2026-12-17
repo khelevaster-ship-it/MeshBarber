@@ -212,15 +212,18 @@
     return out;
   }
   function buildCards(X, rec, rng) {
-    const H = X.H, s = X.s, G = X.game, st = X.st, out = { V: [], F: [], uv: [], T: [], C: [], N: [], G: [] }, solid = [], counts = {}, info = { pieces: [], capV: [], bunCores: [], bunAxes: [], bunRim: [], tips: [], tailAxes: [], tailRoot: [] };
+    const H = X.H, s = X.s, G = X.game, st = X.st, out = { V: [], F: [], uv: [], T: [], C: [], N: [], G: [], R: [] }, solid = [], counts = {}, info = { pieces: [], capV: [], bunCores: [], bunAxes: [], bunRim: [], tips: [], tailAxes: [], tailRoot: [] };
     let n = 0; const cnt = k => { counts[k] = (counts[k] || 0) + 1; const p = info.pieces[info.pieces.length - 1]; if (p && p[2] === null) p[2] = k; };
     const put = (c, shade, Nn, g) => {
-      const m = c.V.length / 3; out.G.push(new Int32Array(m).fill(GROUPS.indexOf(BRK === "nogroups" ? "crown" : g || "crown")));
+      const m = c.V.length / 3; out.G.push(new Int32Array(m).fill(GROUPS.indexOf(BRK === "nogroups" ? "crown" : g || "crown"))); out.R.push(new Int32Array(m).fill(src));
       info.pieces.push([n, m, null]); out.V.push(c.V); out.F.push(c.F.map(x => x + n)); out.uv.push(c.uv); out.T.push(c.T); out.C.push(fillN(m * 3, shade)); out.N.push(Nn || fromCentre(H, c.V, 1e-12)); n += m;
     };
     const shadeOf = base => base * (1 + 0.08 * rng.standardNormal());
     if (G.braid_over && BRK !== "braidunder") rec = braidOver(X, rec);
+    // which path each piece was made from (src: its place in rec, -1 for none), for the rig (hair/rig.js); geometry unchanged
+    let src = -1; solid.push = function (x) { x.src = src; return Array.prototype.push.call(this, x); }; info.rec = rec;
     for (const r of rec) {
+      src = rec.indexOf(r);
       let { kind, P, w, lift } = r;
       if (kind === "beard_shell") { // the beard's root layer: solid, in hair colour, bound with the face
         if (BRK !== "nobeardshell") { solid.push([r.P, r.F, fillN(r.P.length, G.beard_shade), "beard"]); cnt("beard_shell"); }
@@ -399,10 +402,10 @@
       const shade = shadeOf({ cap: 0.95, braid: 1.0, locks: 1.0 }[kind] || 1.0);
       put(cd, shade, kind === "locks" && BRK !== "cardnormals" ? smoothNormals(H, cd.V) : null, kind === "cap" ? "crown" : front || kind === "braid" ? "front" : sideGroup(H, N.row(P, 0))); cnt(kind);
     }
-    if (BRK !== "noring") ringCards(X, rng, put, cnt);
-    const cards = { V: N.concat(out.V), F: Int32Array.from(N.concat(out.F)), uv: N.concat(out.uv), T: N.concat(out.T), C: N.concat(out.C), N: N.concat(out.N), G: Int32Array.from(N.concat(out.G)) };
+    src = -1; if (BRK !== "noring") ringCards(X, rng, put, cnt);
+    const cards = { V: N.concat(out.V), F: Int32Array.from(N.concat(out.F)), uv: N.concat(out.uv), T: N.concat(out.T), C: N.concat(out.C), N: N.concat(out.N), G: Int32Array.from(N.concat(out.G)), R: Int32Array.from(N.concat(out.R)) };
     let sol = null;
-    if (solid.length) { let m = 0; const sv = [], sf = [], sc = [], sg = []; for (const [V, F, C, g] of solid) { sv.push(V); sf.push(Int32Array.from(F, x => x + m)); sc.push(C); sg.push(new Int32Array(V.length / 3).fill(GROUPS.indexOf(BRK === "nogroups" ? "crown" : g))); m += V.length / 3; } sol = { V: N.concat(sv), F: Int32Array.from(N.concat(sf)), C: N.concat(sc), G: Int32Array.from(N.concat(sg)) }; }
+    if (solid.length) { let m = 0; const sv = [], sf = [], sc = [], sg = [], sr = []; for (const x of solid) { const [V, F, C, g] = x; sr.push(new Int32Array(V.length / 3).fill(x.src === undefined ? -1 : x.src)); sv.push(V); sf.push(Int32Array.from(F, x => x + m)); sc.push(C); sg.push(new Int32Array(V.length / 3).fill(GROUPS.indexOf(BRK === "nogroups" ? "crown" : g))); m += V.length / 3; } sol = { V: N.concat(sv), F: Int32Array.from(N.concat(sf)), C: N.concat(sc), G: Int32Array.from(N.concat(sg)), R: Int32Array.from(N.concat(sr)) }; }
     return { cards, counts, sol, info };
   }
   // a ring of short feathered cards along the hairline, lying on the skin: the edge is soft hair, not a cap's edge

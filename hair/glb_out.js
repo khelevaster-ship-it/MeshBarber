@@ -36,6 +36,7 @@
     if (sol) { const n0 = cv.length / 3; cf = Int32Array.from(N.concat([cf, sol.F.map(x => x + n0)])); cv = N.concat([cv, sol.V]); cc = N.concat([cc, sol.C]); Ns = N.concat([Ns, vertexNormals(sol.V, sol.F)]); }
     const bodyF = []; for (let t = 0; t < H.tri.length; t += 3) if (H.body[H.tri[t]] && H.body[H.tri[t + 1]] && H.body[H.tri[t + 2]]) bodyF.push(H.tri[t], H.tri[t + 1], H.tri[t + 2]);
     const sg = new Int32Array(cv.length / 3); if (sol) sg.set(sol.G, sg.length - sol.G.length);
+    const sr = new Float64Array(cv.length / 3).fill(-1); if (sol && sol.R) sr.set(sol.R, sr.length - sol.R.length); // the path each point was made from (the rig's)
     const subOf = (V, F, G, extra, g) => {
       const Fg = []; for (let t = 0; t < F.length; t += 3) if (G[F[t]] === g) Fg.push(F[t], F[t + 1], F[t + 2]);
       const used = N.uniqueInts(Fg), rm = new Int32Array(V.length / 3).fill(-1); used.forEach((u, i) => { rm[u] = i; });
@@ -44,8 +45,8 @@
     };
     const parts = [["body", H.v, Int32Array.from(bodyF), null]], c = res.cards;
     CA.GROUPS.forEach((gn, gi) => {
-      let [V, F, e] = subOf(cv, cf, sg, { C: cc, N: Ns }, gi); if (F.length) parts.push(["hair_solid_" + gn, V, F, e]);
-      [V, F, e] = subOf(c.V, c.F, c.G, { C: c.C, uv: c.uv, T: c.T, N: c.N }, gi); if (F.length) parts.push(["hair_cards_" + gn, V, F, e]);
+      let [V, F, e] = subOf(cv, cf, sg, { C: cc, N: Ns, R: sr }, gi); if (F.length) parts.push(["hair_solid_" + gn, V, F, e]);
+      [V, F, e] = subOf(c.V, c.F, c.G, { C: c.C, uv: c.uv, T: c.T, N: c.N, R: c.R ? Float64Array.from(c.R) : new Float64Array(c.V.length / 3).fill(-1) }, gi); if (F.length) parts.push(["hair_cards_" + gn, V, F, e]);
     });
     return parts;
   }

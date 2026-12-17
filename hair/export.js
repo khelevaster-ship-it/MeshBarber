@@ -1,0 +1,157 @@
+// Export (plan stage 5): the hair written into the figure's own file, and a hair-only file.
+//   figureFile: the figure's .glb with the hair added. Nothing already in the file is rewritten: its accessors, buffer
+//     views, pictures, materials, meshes, skins, bones and their matrices keep their indices and bytes; the hair's data
+//     is appended after them. The only edits to the file's description: the head bone's children (the first bone of
+//     each hair chain), the scene's top nodes (the hair's meshes), the buffer's length and the file's extras.
+//   hairFile: the hair alone, on a bone named "head" placed where the figure's head bone is, with the same hair bones:
+//     for an engine that adds hair to a figure by bone name (a socket or a leader pose).
+// The hair is skinned: each part a mesh with JOINTS_0 / WEIGHTS_0 on a skin of its own, whose joints are the
+// body's skin's joints in the same order (so an engine reading either skin gets one skeleton) and then the hair bones.
+// The hair bones (hair/rig.js) are children of the head bone, at most 16, named hair_<sort>_<side>_<nn>.
+(function exportSource(root) {
+  "use strict";
+  const NODE = typeof module !== "undefined" && module.exports;
+  const req = (p, g) => (NODE ? require(p) : root[g]);
+  const G = req("../glb_core.js", "GlbCore"), GO = req("./glb_out.js", "MeshBarberGlbOut"), RIG = req("./rig.js", "MeshBarberRig");
+  const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
+
+  // ---------- the strand picture as a PNG (the caller deflates; Node's zlib and the browser's CompressionStream both
+  // make the zlib stream a PNG holds) ----------
+  function pngScanlines(rgba, w, h) { const o = new Uint8Array((w * 4 + 1) * h); for (let y = 0; y < h; y++) { o[y * (w * 4 + 1)] = 0; o.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), y * (w * 4 + 1) + 1); } return o; }
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc(bytes) { let c = 0xffffffff; for (let i = 0; i < bytes.length; i++) c = CRC[(c ^ bytes[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+  function pngFile(w, h, zdata) {
+    const chunk = (type, data) => { const o = new Uint8Array(12 + data.length), dv = new DataView(o.buffer); dv.setUint32(0, data.length); for (let i = 0; i < 4; i++) o[4 + i] = type.charCodeAt(i); o.set(data, 8); dv.setUint32(8 + data.length, crc(o.subarray(4, 8 + data.length))); return o; };
+    const ih = new Uint8Array(13), dv = new DataView(ih.buffer); dv.setUint32(0, w); dv.setUint32(4, h); ih[8] = 8; ih[9] = 6;
+    const parts = [Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ih), chunk("IDAT", zdata), chunk("IEND", new Uint8Array(0))];
+    let n = 0; for (const p of parts) n += p.length; const out = new Uint8Array(n); let o = 0; for (const p of parts) { out.set(p, o); o += p.length; } return out;
+  }
+
+  // ---------- small vector helpers (3) ----------
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const unit = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+  // the hair in the file's frame and units: points, normals, tangents (head.frame: the hair's axes in the file; units:
+  // metres per file unit)
+  function toFileFn(head) {
+    const fr = head.frame, u = 1 / head.units;
+    const dir = p => [p[0] * fr.x[0] + p[1] * fr.y[0] + p[2] * fr.z[0], p[0] * fr.x[1] + p[1] * fr.y[1] + p[2] * fr.z[1], p[0] * fr.x[2] + p[1] * fr.y[2] + p[2] * fr.z[2]];
+    const at = p => dir(p).map(x => x * u);
+    const all = (A, f) => { const o = new Float32Array(A.length); for (let i = 0; i < A.length; i += 3) { const q = f([A[i], A[i + 1], A[i + 2]]); o[i] = q[0]; o[i + 1] = q[1]; o[i + 2] = q[2]; } return o; };
+    return { dir, at, points: A => all(A, at), dirs: A => all(A, dir) };
+  }
+
+  // the made hair, skinned: parts (in the file's frame), its bones' world matrices (file frame) and per part its joints
+  // (0 = the head bone, k = hair bone k-1) and weights. headWorld: the head bone's world matrix in the file.
+  function skinned(res, head, headWorld) {
+    const parts = GO.hairParts(res.H, res).filter(p => p[3]), R = RIG.rig(res, parts), T = toFileFn(head);
+    // a bone's world: at its root, +Y along the bone (what Blender and most engines expect), +X toward the hair's left
+    // as near as square allows, and the head bone's own scale on each axis
+    const sc = [0, 1, 2].map(c => Math.hypot(headWorld[c * 4], headWorld[c * 4 + 1], headWorld[c * 4 + 2]));
+    const worlds = R.bones.map(b => {
+      const o = T.at(b.head), Y = unit(T.dir(sub(b.tail, b.head))); let X = T.dir([0, 1, 0]); X = sub(X, Y.map(v => v * dot(X, Y)));
+      if (Math.hypot(...X) < 1e-6) X = T.dir([1, 0, 0]); X = unit(X); const Z = cross(X, Y);
+      const m = new Float64Array(16); for (let k = 0; k < 3; k++) { m[k] = X[k] * sc[0]; m[4 + k] = Y[k] * sc[1]; m[8 + k] = Z[k] * sc[2]; m[12 + k] = o[k]; } m[15] = 1; return m;
+    });
+    const out = parts.map(([name, V, F, e], i) => {
+      const w = R.weights[i], P = T.points(V), Nn = T.dirs(e.N), o = { name, P, N: Nn, F: Uint32Array.from(F), C: Float32Array.from(e.C), J: w.J, W: w.W };
+      if (e.uv) { o.uv = Float32Array.from(e.uv); const Tg = T.dirs(e.T), T4 = new Float32Array(Tg.length / 3 * 4); for (let k = 0; k < Tg.length / 3; k++) { T4[k * 4] = Tg[k * 3]; T4[k * 4 + 1] = Tg[k * 3 + 1]; T4[k * 4 + 2] = Tg[k * 3 + 2]; T4[k * 4 + 3] = 1; } o.T = T4; }
+      return o;
+    });
+    if (BRK === "noweights") for (const p of out) { p.J.fill(0); p.W.fill(0); for (let k = 0; k < p.W.length; k += 4) p.W[k] = 1; }
+    return { parts: out, rig: R, worlds };
+  }
+
+  // data appended to a .glb's binary chunk, each piece in its own buffer view
+  function appender(json, bin) {
+    const base = bin ? bin.length + ((4 - (bin.length % 4)) % 4) : 0, chunks = []; let len = base;
+    json.bufferViews = json.bufferViews || []; json.accessors = json.accessors || [];
+    const view = (bytes, target) => { while (len % 4) { chunks.push(new Uint8Array(1)); len++; } const v = { buffer: 0, byteOffset: len, byteLength: bytes.byteLength }; if (target) v.target = target; json.bufferViews.push(v); chunks.push(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)); len += bytes.byteLength; return json.bufferViews.length - 1; };
+    const acc = (a, type, ct, target, extra) => {
+      const w = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type], e = Object.assign({ bufferView: view(a, target), componentType: ct, count: a.length / w, type }, extra || {});
+      if (type === "VEC3" && target === 34962) { const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < a.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], a[i + k]); mx[k] = Math.max(mx[k], a[i + k]); } e.min = mn; e.max = mx; }
+      json.accessors.push(e); return json.accessors.length - 1;
+    };
+    const finish = () => { while (len % 4) { chunks.push(new Uint8Array(1)); len++; } const out = new Uint8Array(len); if (bin) out.set(bin); let o = base; for (const c of chunks) { out.set(c, o); o += c.length; } json.buffers = [{ byteLength: len }]; return out; };
+    return { view, acc, finish };
+  }
+
+  // the hair's materials, pictures, meshes, nodes and skin added to json; jointOf(k): the skin's joint for the rig's
+  // joint k; returns the hair's mesh node indices
+  function addHair(json, A, sk, colour, png, joints, ibm) {
+    const off = k => (json[k] = json[k] || []).length;
+    const img = off("images"); json.images.push({ bufferView: A.view(png), mimeType: "image/png", name: "hair_strands" });
+    const smp = off("samplers"); json.samplers.push({ wrapS: 33071, wrapT: 33071, magFilter: 9729, minFilter: 9987 });
+    const tex = off("textures"); json.textures.push({ source: img, sampler: smp });
+    const mSolid = off("materials"); json.materials.push({ name: "hair_solid", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], metallicFactor: 0, roughnessFactor: 0.75 }, doubleSided: true });
+    json.materials.push({ name: "hair_cards", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], baseColorTexture: { index: tex }, metallicFactor: 0, roughnessFactor: 0.45 }, alphaMode: "MASK", alphaCutoff: 0.5, doubleSided: true });
+    const skin = off("skins"); json.skins.push({ joints, inverseBindMatrices: A.acc(ibm, "MAT4", 5126) });
+    if (json._skeleton !== undefined) { json.skins[skin].skeleton = json._skeleton; delete json._skeleton; }
+    const nodes = [];
+    for (const p of sk.parts) {
+      const at = { POSITION: A.acc(p.P, "VEC3", 5126, 34962), NORMAL: A.acc(p.N, "VEC3", 5126, 34962), COLOR_0: A.acc(p.C, "VEC3", 5126, 34962) };
+      if (p.uv) { at.TANGENT = A.acc(p.T, "VEC4", 5126, 34962); at.TEXCOORD_0 = A.acc(p.uv, "VEC2", 5126, 34962); }
+      at.JOINTS_0 = A.acc(p.Jf, "VEC4", 5123, 34962); at.WEIGHTS_0 = A.acc(p.W, "VEC4", 5126, 34962);
+      json.meshes = json.meshes || []; json.meshes.push({ name: p.name, primitives: [{ attributes: at, indices: A.acc(p.F, "SCALAR", 5125, 34963), material: mSolid + (p.uv ? 1 : 0) }] });
+      json.nodes.push({ name: p.name, mesh: json.meshes.length - 1, skin }); nodes.push(json.nodes.length - 1);
+    }
+    return nodes;
+  }
+
+  // hair bone nodes added to json under headNode (their locals worked out from the head's world); returns their indices
+  function addBones(json, sk, headNode, headWorld) {
+    const idx = [], world = [];
+    for (const c of sk.rig.chains) {
+      let parent = headNode, pw = headWorld;
+      c.bones.forEach(b => {
+        const k = sk.rig.bones.indexOf(b), W = sk.worlds[k], L = G.mul(G.invert(pw), W), n = Object.assign({ name: b.name }, G.trsOf(L));
+        if (BRK === "bonematrix") { delete n.translation; delete n.rotation; delete n.scale; n.matrix = Array.from(L); } // break: bones written as one matrix (no clip can move them)
+        json.nodes.push(n); const ni = json.nodes.length - 1; idx[k] = ni; world[k] = W;
+        const pn = json.nodes[BRK === "bonesroot" ? headNode : parent]; pn.children = (pn.children || []).concat([ni]);
+        parent = ni; pw = W;
+      });
+    }
+    return idx;
+  }
+  const ibmOf = W => Float32Array.from(G.invert(W));
+
+  // the figure file with the hair. fig: parsed (G.parse) figure; report: head_core.readFigure's answer; res: the made
+  // hair; png: the strand picture's PNG bytes
+  function figureFile(fig, report, res, png) {
+    const json = JSON.parse(JSON.stringify(fig.json)), { world } = G.nodeWorlds(fig.json), hn = report.skel.nodes[report.headBone], hw = world[hn];
+    const bodySkin = fig.json.skins[report.body.skin], sk = skinned(res, report.head, hw);
+    const A = appender(json, fig.bin);
+    const bones = addBones(json, sk, hn, hw), joints = bodySkin.joints.concat(bones);
+    const ibm = new Float32Array(joints.length * 16), old = fig.accessor(bodySkin.inverseBindMatrices);
+    ibm.set(Float32Array.from(old)); sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (bodySkin.joints.length + k) * 16));
+    const headJ = bodySkin.joints.indexOf(hn);
+    for (const p of sk.parts) { p.Jf = new Uint16Array(p.J.length); for (let i = 0; i < p.J.length; i++) p.Jf[i] = p.W[i] > 0 || i % 4 === 0 ? (p.J[i] === 0 ? headJ : bodySkin.joints.length + p.J[i] - 1) : 0; }
+    if (bodySkin.skeleton !== undefined) json._skeleton = bodySkin.skeleton;
+    const nodes = addHair(json, A, sk, res.colour, png, joints, ibm);
+    const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat(nodes);
+    json.extras = Object.assign({}, json.extras || {}, { meshbarber: extrasOf(res, sk) });
+    if (BRK === "bodytouch") json.accessors[0].count = Math.max(1, json.accessors[0].count - 1); // break: an old accessor rewritten
+    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length };
+  }
+
+  // the hair alone, on a "head" bone where the figure's is (headWorld: its world matrix; from the figure's file)
+  function hairFile(report, res, png, headWorld) {
+    const hw = Float64Array.from(headWorld), sk = skinned(res, report.head, hw), json = { asset: { version: "2.0", generator: "MeshBarber" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [Object.assign({ name: "head" }, G.trsOf(hw))] };
+    const A = appender(json, null), bones = addBones(json, sk, 0, hw), joints = [0].concat(bones);
+    const ibm = new Float32Array(joints.length * 16); ibm.set(ibmOf(hw)); sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (k + 1) * 16));
+    for (const p of sk.parts) p.Jf = Uint16Array.from(p.J);
+    json._skeleton = 0;
+    const nodes = addHair(json, A, sk, res.colour, png, joints, ibm); json.scenes[0].nodes = json.scenes[0].nodes.concat(nodes);
+    json.extras = { meshbarber: extrasOf(res, sk) };
+    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), parts: sk.parts.length };
+  }
+  function extrasOf(res, sk) {
+    return { style: res.style && res.style.id, who: res.who, beard: res.beard, bones: sk.rig.bones.length,
+      chains: sk.rig.chains.map(c => ({ name: c.name, bones: c.bones.map(b => b.name), pieces: c.members.length })) };
+  }
+
+  const api = { figureFile, hairFile, skinned, pngScanlines, pngFile, crc };
+  if (NODE) module.exports = api;
+  if (root) root.MeshBarberExport = api;
+})(typeof window !== "undefined" ? window : null);
