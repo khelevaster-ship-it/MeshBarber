@@ -78,7 +78,7 @@
     clearFigure();
     S.figure = { name: file.name, bytes, report, object: null };
     S.who = MK.WHO.includes(who) ? who : ""; // who this is: said by the user (the test model is a man), never guessed
-    if (S.style && !(S.who && MK.fits(MK.styleById(S.style), S.who))) S.style = "";
+    if (S.style && !(S.who && MK.fits(MK.styleById(S.style), S.who))) { S.style = ""; S.own = {}; }
     $("modelInfo").textContent = file.name;
     try {
       const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), "", res, rej));
@@ -188,7 +188,7 @@
   async function pickBeard(id) { if (id && !(S.who && MK.beardAllowed(S.who) && (id === "none" || MK.beardById(id)))) return null; S.beard = id; showStyles(); if (S.style) await makeHair(S.style); remember(); return S.hair; }
   async function setWho(w) {
     if (!MK.WHO.includes(w)) return; S.who = w; if (!MK.beardAllowed(w)) S.beard = "";
-    if (S.style && !MK.fits(MK.styleById(S.style), w)) { S.style = ""; clearHair(); showHairInfo(); drawHead(); }
+    if (S.style && !MK.fits(MK.styleById(S.style), w)) { S.style = ""; S.own = {}; clearHair(); showHairInfo(); drawHead(); }
     showStyles(); remember();
   }
   function clearHair() {
@@ -224,7 +224,7 @@
     clearHair(); const r = S.figure && S.figure.report; if (!id || !r || !r.ok) { showHairInfo(); drawHead(); return null; }
     const st = MK.styleById(id); showLoading("Growing " + st.name.toLowerCase() + "…"); await new Promise(res => setTimeout(res, 30));
     try {
-      const res = MK.make(r.head.V, st, HeadCore.LM, S.who, MK.beardAllowed(S.who) && S.beard ? S.beard : undefined), g = hairMeshes(res, r.head); hairRoot.add(g);
+      const res = MK.make(r.head.V, st, HeadCore.LM, S.who, MK.beardAllowed(S.who) && S.beard ? S.beard : undefined, S.own), g = hairMeshes(res, r.head); hairRoot.add(g);
       S.hair = { id, ms: res.ms, headTris: res.headTris, meshes: g.children.length, log: res.log.slice(), fit: res.fit, res };
     } catch (e) { toast("The hair could not be made on this head: " + ((e && e.message) || e), 6000); }
     hideLoading(); showHairInfo(); drawHead(); kick(600); return S.hair;
@@ -315,10 +315,69 @@
     requestAnimationFrame(tick); return run;
   }
   function showHairInfo() {
-    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = ""; $("swingCard").hidden = !h;
+    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = ""; $("swingCard").hidden = !h; showOwn();
     el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
   }
-  async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; S.style = id; showStyles(); await makeHair(id); remember(); return S.hair; }
+  async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; if (id !== S.style) S.own = {}; S.style = id; showStyles(); await makeHair(id); showOwn(); remember(); return S.hair; }
+
+  /* ---------- your own style (plan stage 7): length, volume, colour, new locks in one area; a style file ---------- */
+  S.own = {};
+  const AREA_NAMES = { fringe: "Fringe", crown: "Crown", left_side: "Left side", right_side: "Right side", back: "Back", nape: "Nape" };
+  const hexOf = c => "#" + new THREE.Color().setRGB(c[0], c[1], c[2]).getHexString();
+  function showOwn() {
+    const card = $("ownCard"); card.hidden = !S.hair; if (card.hidden) return;
+    const o = MK.cleanOwn(S.own), L = o.length || 0, Vp = Math.round((o.volume || 1) * 100);
+    $("ownLength").value = String(L); $("ownLengthVal").textContent = L ? (L > 0 ? "+" : "") + L + " cm" : "as the style";
+    $("ownVolume").value = String(Vp); $("ownVolumeVal").textContent = Vp !== 100 ? Vp + "%" : "as the style";
+    const sh = $("ownShades");
+    if (!sh.children.length) {
+      sh.innerHTML = [["", "The style's own", null]].concat(MK.SHADES.map(x => [x.id, x.name, x.colour])).map(([id, nm, c]) => '<button data-shade="' + id + '" aria-pressed="false"' + (c ? ' style="border-left:14px solid ' + hexOf(c) + '"' : "") + ">" + esc(nm) + "</button>").join("");
+      for (const b of sh.children) b.addEventListener("click", () => setOwn({ colour: b.dataset.shade ? MK.SHADES.find(x => x.id === b.dataset.shade).colour : null }));
+    }
+    const cur = o.colour ? MK.SHADES.find(x => x.colour.every((v, k) => Math.abs(v - o.colour[k]) < 1e-3)) : null;
+    for (const b of sh.children) { const on = o.colour ? !!cur && b.dataset.shade === cur.id : b.dataset.shade === ""; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    $("ownColour").value = hexOf(o.colour || (S.hair && S.hair.res.colour) || [0.11, 0.075, 0.05]);
+    const rb = $("ownRolls");
+    if (!rb.children.length) { rb.innerHTML = MK.AREAS.map(a => '<button data-area="' + a + '">' + AREA_NAMES[a] + "</button>").join(""); for (const b of rb.children) b.addEventListener("click", () => rollArea(b.dataset.area)); }
+    for (const b of rb.children) { const n = (o.rolls || {})[b.dataset.area] || 0; b.textContent = AREA_NAMES[b.dataset.area] + (n ? " (" + n + ")" : ""); }
+    $("ownInfo").textContent = Object.keys(o).length ? "Your changes: " + ownWords(o) + "." : "No changes yet: this is the built-in style.";
+  }
+  function ownWords(o) {
+    const w = [];
+    if (o.length) w.push((o.length > 0 ? o.length + " cm longer" : -o.length + " cm shorter"));
+    if (o.volume) w.push(Math.round(o.volume * 100) + "% volume");
+    if (o.colour) { const c = MK.SHADES.find(x => x.colour.every((v, k) => Math.abs(v - o.colour[k]) < 1e-3)); w.push(c ? c.name.toLowerCase() : "colour " + hexOf(o.colour)); }
+    if (o.rolls) w.push("new locks: " + Object.keys(o.rolls).map(a => AREA_NAMES[a].toLowerCase()).join(", "));
+    return w.join(", ");
+  }
+  async function setOwn(change) {
+    if (!S.hair || !S.style) return null;
+    const o = Object.assign({}, MK.cleanOwn(S.own), change); if (o.colour === null) delete o.colour;
+    S.own = MK.cleanOwn(o); await makeHair(S.style); showOwn(); remember(); return S.hair;
+  }
+  function rollArea(a) { const r = Object.assign({}, (MK.cleanOwn(S.own).rolls || {})); r[a] = (r[a] || 0) + 1; return setOwn({ rolls: r }); }
+  function saveStyleFile() {
+    if (!S.style || !S.who) return null;
+    const j = MK.styleFile(S.style, S.who, S.beard, S.own), name = S.style + (Object.keys(j.own).length ? "_own" : "") + ".meshbarber-style.json";
+    const u = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: "application/json" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+    toast("Saved " + name + ".", 2500); return j;
+  }
+  async function openStyleFile(file) {
+    if (!S.figure || !S.figure.report || !S.figure.report.ok) { toast("Open a figure first, then its style file.", 4000); return null; }
+    let f; try { f = MK.readStyleFile(JSON.parse(await file.text())); } catch (e) { toast((e && e.message) || "This is not a MeshBarber style file.", 6000); return null; }
+    // who the figure is comes from the file only when nobody has said yet; a file for someone else is refused
+    if (S.who && S.who !== f.who) { toast("This style file is for a " + f.who + "; this figure is a " + S.who + ".", 6000); return null; }
+    S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : ""; S.own = f.own; S.style = f.style; showStyles(); await makeHair(f.style); showOwn(); remember(); return S.hair;
+  }
+  $("ownLength").addEventListener("change", e => setOwn({ length: +e.target.value }));
+  $("ownLength").addEventListener("input", e => { const L = +e.target.value; $("ownLengthVal").textContent = L ? (L > 0 ? "+" : "") + L + " cm" : "as the style"; });
+  $("ownVolume").addEventListener("change", e => setOwn({ volume: +e.target.value / 100 }));
+  $("ownVolume").addEventListener("input", e => { const v = +e.target.value; $("ownVolumeVal").textContent = v !== 100 ? v + "%" : "as the style"; });
+  $("ownColour").addEventListener("change", e => { const c = new THREE.Color(e.target.value); setOwn({ colour: [c.r, c.g, c.b] }); });
+  $("ownReset").addEventListener("click", () => { S.own = {}; if (S.style) makeHair(S.style).then(() => { showOwn(); remember(); }); });
+  $("ownSave").addEventListener("click", () => saveStyleFile());
+  $("ownOpen").addEventListener("click", () => $("ownFile").click());
+  $("ownFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) openStyleFile(f); });
 
   /* ---------- kept in this browser: the figure, the hairline step and the style ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshbarber", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
@@ -328,7 +387,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, own: S.own, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -336,7 +395,7 @@
   async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
-    if (w.step) S.step = w.step; S.style = w.style || ""; S.beard = w.beard || "";
+    if (w.step) S.step = w.step; S.style = w.style || ""; S.beard = w.beard || ""; S.own = MK.cleanOwn(w.own);
     await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
@@ -492,7 +551,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair, playSwing, holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
+  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair, playSwing, setOwn, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

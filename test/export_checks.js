@@ -201,7 +201,7 @@ check("each file written in under 3 s", made.every(m => m.ms < 3000), made.map(m
 // the swing hand-off (version 2, the suite's shared form): in both files' extras, the shared importer's check passes it,
 // its chains are the file's own hair bones, its capsules ride the figure's bones, its springs are the approved ones and
 // each bone's rest place in the head bone's frame is where the file puts that bone
-const { checkHandoff } = require("./handoff_check.js"), SW = require("../hair/spring.js");
+const { checkHandoff } = require("../handoff_core.js"), SW = require("../hair/spring.js");
 const hung = made.filter(m => m.f.chains.length), swingBad = [];
 for (const m of hung) {
   for (const [g, which] of [[m.out, "figure"], [m.hair, "hair-only"]]) {

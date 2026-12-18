@@ -79,10 +79,11 @@
   }
   // height of the solid top over the skin (m) at points P with hairline margins mg (degrees)
   function shellLift(X, P, mg) {
-    const s = X.s, o = new Float64Array(mg.length);
+    // (vol: your own style's volume, plan stage 7; 1 for every built-in style)
+    const s = X.s, o = new Float64Array(mg.length), vol = (X.st.body && X.st.body.volume) || 1;
     for (let i = 0; i < mg.length; i++) {
       const e = smooth(clip((mg[i] + 1.0) / 9.0, 0, 1)), body = X.st.locks.on ? HD.crownBody(X.H, [P[i * 3] - X.H.C[0], P[i * 3 + 1] - X.H.C[1], P[i * 3 + 2] - X.H.C[2]]) : 0;
-      o[i] = (0.0002 + 0.0035 * e) * s + 0.5 * body * e;
+      o[i] = ((0.0002 + 0.0035 * e) * s + 0.5 * body * e) * vol;
     }
     return o;
   }

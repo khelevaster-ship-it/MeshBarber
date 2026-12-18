@@ -29,7 +29,9 @@
   // (Reel F, 27 Nov) kept as floors: a tail whips on 4 bones, a beard swings on 3
   const SIDE = 0.02, FLOOR = { tail: 4, beard: 3, braid: 3 };
   // the shared skeleton's hair slots (bones 155-172 of 173, under hair_root on the head) and how many bones each has
-  const SLOTS = ["back_l", "back_r", "side_l", "side_r", "beard"], SLOT_SIZE = { back: 4, side: 3, beard: 3 };
+  // (from the suite's shared handoff_core.js, home MeshTailor: its HAIR_SIZES, so MeshBarber and the skeleton agree)
+  const HO = NODE ? require("../handoff_core.js") : root.HandoffCore;
+  const SLOTS = HO.HAIR_SIZES.map(([n]) => n), SLOT_SIZE = Object.fromEntries(HO.HAIR_SIZES.map(([n, k]) => [n.replace(/_[lr]$/, ""), k]));
   // the pieces that can hang: paths of strands, plaits and cores (not the top's cards, buns, the beard's root layer or wisps)
   const HANGS = new Set(["locks", "locks_in", "braid", "braid_tube", "tail", "tail_tube", "rope_tube", "beard", "beard_core_tube"]);
   const SORT = { tail: "tail", tail_tube: "tail", braid: "braid", braid_tube: "braid", rope_tube: "fall", locks: "fall", locks_in: "fall", beard: "beard", beard_core_tube: "beard" };

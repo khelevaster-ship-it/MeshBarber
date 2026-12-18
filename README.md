@@ -55,7 +55,7 @@ Now (stages 1 and 2):
   under the ears behind them, a beard below the chin; each eases off the head over 5 cm. Every card and tube follows
   the strand it was made from. Each export also carries the suite's swing hand-off (version 2, the same as
   MeshTailor's): each chain's bones, approved spring, joint sizes and rest places, and the capsules round the body,
-  in the file's extras and beside it as `<file>.swing.json`. Checked in Blender: it opens as one skeleton, the hair
+  in the file's extras and beside it as `<file>.swing.json`, checked by the suite's shared `handoff_core.js`. Checked in Blender: it opens as one skeleton, the hair
   sits where it was made, turns with the head, swings with its own bones, and survives Blender's own export.
 - **Swing** plays the approved hair movement (27 Nov) on the hair's own bones: the head turns, nods and looks up, the
   body bends, then a sudden turn and hold. The spring is the suite's shared `spring_core.js` (home MeshTailor), the
@@ -64,7 +64,12 @@ Now (stages 1 and 2):
   rate, and down always the figure's own. Hair test cases for the shared spring are in
   `test/data/hair_spring_cases.json` (`tools/make_spring_cases.js`).
 
-Coming, in order: your own styles (7), the release (8).
+- **Your own style**: change any style's length (10 cm shorter to 15 cm longer), volume (70 to 140%) and colour
+  (eight natural shades or any colour), and draw new locks in one area (fringe, crown, either side, back, nape) while
+  the rest stays exactly as it was. Save the changes as a small style file and open it again on any figure it suits;
+  a file that breaks the rules (a woman's style for a man, a beard on a woman or a child) is refused. Parting comes next.
+
+Coming, in order: parting (7), the release (8).
 
 ## Proof
 

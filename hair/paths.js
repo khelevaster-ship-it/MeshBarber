@@ -277,17 +277,24 @@
     spacing = spacing * X.game.lock_spacing; lockR = lockR * 2.0;
     const reg = X.LM.hair_regions.full, P0 = N.take(V, reg), seeds = N.poisson(P0, spacing * s, rng); let zmin = Infinity; for (const i of reg) zmin = Math.min(zmin, V[i * 3 + 2]);
     const topEl = X.game.top_lock_el;
+    // a new draw of one area (your own style, plan stage 7): a lock rooted in an area drawn anew takes its own length
+    // and thickness from that area's own numbers, while the shared numbers are drawn exactly as before (as if the lock
+    // were unchanged), so every other lock is exactly as it was
+    const area = X.st && X.st.area, rolled = area && AREAS.some(a => (area[a].seed | 0) !== 0);
+    let lockNo = 0;
     for (const si of seeds) {
-      const u = N.unit(sub(N.row(P0, si), C)), el = Math.asin(u[2]) * DEG, az = Math.atan2(Math.abs(u[1]), u[0]) * DEG;
+      const u = N.unit(sub(N.row(P0, si), C)), el = Math.asin(u[2]) * DEG, az = Math.atan2(Math.abs(u[1]), u[0]) * DEG; lockNo++;
+      const ra = rolled ? areaOf(u) : null, lr = ra && (area[ra].seed | 0) !== 0 && BRK !== "lockroll" ? R.defaultRng([X.st.seed, 61, N.crc32(ra), area[ra].seed, lockNo]) : null;
       if (az < 70 && el < hairlineThr(az, "full", X.adj) + 12) continue; // the front edge is the top's; no lock roots on the forehead
       if (el > (az < 70 ? (topEl && tag === "locks" ? topEl : 48) : rng.uniform(40, 57) - (tag === "locks_in" ? 6 : 0))) continue;
       const topRoot = !!topEl && tag === "locks" && az < 70 && el > 48;
       if (tag === "locks_in" && az < 75) continue;
       if (o.from && az < o.from && BRK !== "lockfront") continue; // pushed back: no lock roots forward of this angle round from the face (the top covers them)
-      const off = (0.006 + 0.010 * lift * Math.max(0.0, el / 48) ** 0.8) * s * offScale;
-      const tz = lengthZ - backExtra * s * (az / 180.0) ** 1.5 - rng.uniform(0.0, 0.03) * s;
-      const pts = [H.onScalp(u, 0.0015 * s)], step = 0.005 * s, sd = sgn(u[1]);
-      for (let i = 0; i < 400; i++) {
+      const off = (0.006 + 0.010 * lift * Math.max(0.0, el / 48) ** 0.8) * s * offScale * ((X.st.body && X.st.body.volume) || 1);
+      const tzOf = j => lengthZ - backExtra * s * (az / 180.0) ** 1.5 - j * s, tz0 = tzOf(rng.uniform(0.0, 0.03)), tz = lr ? tzOf(lr.uniform(0.0, 0.06)) : tz0;
+      const step = 0.005 * s, sd = sgn(u[1]);
+      const walk = (tz, most) => { const pts = [H.onScalp(u, 0.0015 * s)];
+      for (let i = 0; i < 400 && pts.length < most; i++) {
         const p = pts[pts.length - 1]; if (p[2] < tz) break;
         let uu = sub(p, C); const r = N.norm(uu); uu = [uu[0] / r, uu[1] / r, uu[2] / r];
         let g = sub([0, 0, -1.0], mul(uu, -uu[2]));
@@ -310,6 +317,10 @@
         }
         pts.push(q);
       }
+      return pts; };
+      const pts = walk(tz, Infinity);
+      // (the shared numbers go on as the unchanged lock would take them: its thickness is drawn only if it was long enough)
+      if (lr && (walk(tz0, 4).length >= 4)) rng.uniform(Math.log(0.35), Math.log(0.7));
       if (pts.length < 4) continue;
       let P = N.smoothPath(N.fromRows(pts), 3); const m = pts.length;
       // near the hairline a lock lies down to the skin, and lets go over 6 cm (no ridge at the temples, no start in mid-air)
@@ -323,7 +334,7 @@
       }
       for (let i = 1; i < m; i++) kk[i] = Math.max(kk[i], kk[i - 1] - (seg[i] - seg[i - 1]) / (0.06 * s));
       for (let i = 0; i < m; i++) { kk[i] = smooth(kk[i]); const d = (h[i] - Math.min(h[i], hc[i])) * kk[i]; for (let q = 0; q < 3; q++) P[i * 3 + q] -= nr[i * 3 + q] * d; }
-      const t = linspace(0, 1, m), wk = Math.exp(rng.uniform(Math.log(0.35), Math.log(0.7))), ss = N.arcLength(P), w = new Float64Array(m);
+      const t = linspace(0, 1, m), wk = Math.exp((lr || rng).uniform(Math.log(0.35), Math.log(0.7))), ss = N.arcLength(P), w = new Float64Array(m);
       for (let i = 0; i < m; i++) {
         const gr = smooth(clip(ss[i] / (0.06 * s), 0, 1)); w[i] = lockR * s * wk * (0.06 + 0.94 * gr) * (1 - t[i]) ** 0.55 + 0.0003 * s;
         w[i] = w[i] * (1 - kk[i]) + Math.min(w[i], cap[i]) * kk[i];

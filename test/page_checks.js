@@ -13,7 +13,7 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
-  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file",
+  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file", ownlength: "the Length slider does nothing", ownfile: "Open style file loses the changes in it", ownkeep: "your own changes not kept in the browser",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
@@ -24,6 +24,9 @@ const EDITS = {
   swingstiff: ["app.js", "headOnly = false;", "headOnly = true;"],
   swingbody: ["app.js", "b.matrix.fromArray(Lf); b.matrix.decompose(b.position, b.quaternion, b.scale);", ""],
   exportclick: ["app.js", "addEventListener(\"click\", () => exportHair(\"figure\"));", "addEventListener(\"click\", () => {});"],
+  ownlength: ["app.js", "$(\"ownLength\").addEventListener(\"change\", e => setOwn({ length: +e.target.value }));", "$(\"ownLength\").addEventListener(\"change\", e => {});"],
+  ownfile: ["app.js", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = f.own;", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = {};"],
+  ownkeep: ["app.js", "S.own = MK.cleanOwn(w.own);", "S.own = {};"],
   nosidecar: ["app.js", "const side = out.swing ? name.replace(", "const side = false && out.swing ? name.replace("],
   exportplace: ["hair/export.js", "const at = p => dir(p).map(x => x * u);", "const at = p => dir(p).map(x => x * u + 0.05);"],
   scalplight: ["app.js", "if (S.showScalp) {", "if (false) {"],
@@ -47,7 +50,7 @@ const EDITS = {
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshbarber-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js", "handoff_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model", "head", "hair"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -128,7 +131,7 @@ function copyPage() {
         const b = await page.evaluate(() => window.__meshbarberApi.hairBox()), near = b && [0, 1, 2].every(k => Math.abs(b.min[k] - lo[k]) < 0.002 && Math.abs(b.max[k] - hi[k]) < 0.002);
         check("the exported hair lies exactly where it grew on the page", near, b ? "page " + b.min.map(v => v.toFixed(3)) + " to " + b.max.map(v => v.toFixed(3)) + ", file " + lo.map(v => v.toFixed(3)) + " to " + hi.map(v => v.toFixed(3)) : "");
         // the swing hand-off saved beside each file, the same as its extras, passing the shared importer check
-        const { checkHandoff } = require("./handoff_check.js"), hasBones = !!(fj.extras && fj.extras.swing);
+        const { checkHandoff } = require("../handoff_core.js"), hasBones = !!(fj.extras && fj.extras.swing);
         const sideOk = ["figure", "hair"].every(k => side[k] && side[k].name === got[k].name.replace(/\.glb$/, ".swing.json") && JSON.stringify(side[k].h) === JSON.stringify(got[k].g.json.extras.swing) && !checkHandoff(side[k].h).length);
         check("where hair hangs, each Export also saves the swing hand-off beside the file (<file>.swing.json, the same as the file's extras)", hasBones && sideOk, Object.values(side).map(x => x.name).join(", ") || "none");
         check("the hair-only file holds the hair on a bone named head", got.hair.g.json.nodes[0].name === "head" && hairMeshes(got.hair.g).length === hairMeshes(got.figure.g).length);
@@ -145,6 +148,25 @@ function copyPage() {
       const end = await page.evaluate(() => ({ s: window.__meshbarber.swing, box: window.__meshbarberApi.hairBox(), info: document.getElementById("swingInfo").textContent }));
       check("at the end the figure and the hair are back as they were, and the card says what swung", !!end.s && end.s.playing === false && JSON.stringify(end.box) === JSON.stringify(hs.box) && /chain/.test(end.info), end.info);
     }
+    { // stage 7: your own style, from the card's own controls; a style file saved and opened again
+      const shown = await page.evaluate(() => !document.getElementById("ownCard").hidden), box0 = await page.evaluate(() => window.__meshbarberApi.hairBox());
+      const grown = pred => page.waitForFunction(pred, null, { timeout: 60000 }).then(() => true).catch(() => false);
+      await page.$eval("#ownLength", e => { e.value = "8"; e.dispatchEvent(new Event("change")); });
+      await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && h.res.own.length === 8; });
+      const box1 = await page.evaluate(() => window.__meshbarberApi.hairBox()), ppu = await page.evaluate(() => window.__meshbarber.figure.report.head.units);
+      const drop = box0 && box1 ? Math.max(...[0, 1, 2].map(k => Math.abs(box1.min[k] - box0.min[k]))) / ppu * 100 : 0;
+      check("Your own style: the Length slider grows the hair (8 cm longer: the tail reaches 5 cm or more farther)", shown && drop > 5, drop.toFixed(1) + " cm");
+      await page.click("#ownShades button[data-shade='grey']"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && !!h.res.own.colour; });
+      await page.click("#ownRolls button[data-area='back']"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && h.res.own.rolls && h.res.own.rolls.back === 1; });
+      const own1 = await page.evaluate(() => window.__meshbarberApi.own()), col = await page.evaluate(() => window.__meshbarber.hair.res.colour);
+      check("Your own style: a colour and new locks at the back, said on the card", own1.colour && Math.abs(col[0] - 0.42) < 1e-6 && own1.rolls && own1.rolls.back === 1 && /grey/.test(await page.textContent("#ownInfo")), await page.textContent("#ownInfo"));
+      const dl = page.waitForEvent("download", { timeout: 30000 }).catch(() => null); await page.click("#ownSave"); const d = await dl; let file = null;
+      if (d) { const p = path.join(tmp, d.suggestedFilename()); await d.saveAs(p); file = p; }
+      await page.click("#ownReset"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && !Object.keys(h.res.own).length; });
+      if (file) { await page.setInputFiles("#ownFile", file); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && h.res.own.length === 8; }); }
+      const own2 = await page.evaluate(() => window.__meshbarberApi.own());
+      check("Your own style: Save style file writes a short recipe; Back to the style, then Open style file brings the same changes back", !!file && /\.meshbarber-style\.json$/.test(file) && fs.statSync(file).size < 1024 && JSON.stringify(own2) === JSON.stringify(own1), file ? path.basename(file) + ", " + fs.statSync(file).size + " bytes" : "nothing saved");
+    }
     // kept in this browser
     await page.click("#step-receded"); await page.waitForTimeout(900); await page.reload(); await page.waitForTimeout(500);
     const canResume = await page.isVisible("#resume");
@@ -152,6 +174,7 @@ function copyPage() {
     await page.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done, null, { timeout: 60000 });
     check("kept in this browser: after a reload, Continue brings back the figure and its hairline", canResume && await page.evaluate(() => window.__meshbarber.step === "receded" && !!window.__meshbarber.figure.report.ok));
     check("kept in this browser: and its hair style, grown again", canResume && await page.evaluate(() => window.__meshbarber.style === "top_knot_tail" && !!window.__meshbarber.hair));
+    check("kept in this browser: and your own changes to it", canResume && await page.evaluate(() => { const h = window.__meshbarber.hair; return !!h && h.res.own.length === 8 && h.res.own.rolls.back === 1; }));
     // view controls (MeshTailor's), with Pin a note on as well
     const az0 = await page.evaluate(() => window.__meshbarber.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };

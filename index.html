@@ -101,7 +101,22 @@
       <div id="beardLabel" class="sub" style="margin-top:8px" hidden>Beard</div>
       <div class="row" id="beards" role="group" aria-label="Beard" hidden></div>
       <div id="hairInfo" class="sub" style="margin-top:6px">Pick a style to grow it on this head.</div>
-      <div class="soon">Built-in styles and beards for now; other heads' fitting and your own styles come in later stages.</div>
+      <div class="soon">Built-in styles and beards; change any of them below and keep it as your own style file.</div>
+    </section>
+    <section class="card" id="ownCard" hidden>
+      <h2>Your own style</h2>
+      <div class="sub">Changes to the style above, kept in a style file of your own. The built-in style is never changed.</div>
+      <label class="sub" for="ownLength" style="display:block;margin-top:8px">Length: <span id="ownLengthVal">as the style</span></label>
+      <input type="range" id="ownLength" min="-10" max="15" step="1" value="0" style="width:100%" title="Longer or shorter than the style: the loose locks, braids and tails, and the short top in proportion">
+      <label class="sub" for="ownVolume" style="display:block;margin-top:6px">Volume: <span id="ownVolumeVal">as the style</span></label>
+      <input type="range" id="ownVolume" min="70" max="140" step="5" value="100" style="width:100%" title="How full: the hair's thickness off the head and its lift">
+      <div class="sub" style="margin-top:6px">Colour</div>
+      <div class="row" id="ownShades" role="group" aria-label="Colour"></div>
+      <div class="row" style="margin-top:4px"><label class="sub" for="ownColour">Any colour</label><input type="color" id="ownColour" value="#3a2a1e" title="Pick any colour"></div>
+      <div class="sub" style="margin-top:6px">New locks in one area (the rest kept)</div>
+      <div class="row" id="ownRolls" role="group" aria-label="Re-roll one area"></div>
+      <div class="row" style="margin-top:8px"><button id="ownReset" title="Back to the built-in style">Back to the style</button><button id="ownSave" title="Save these changes as a small style file">Save style file</button><button id="ownOpen" title="Open a style file saved here before">Open style file</button><input type="file" id="ownFile" accept=".json,application/json" hidden></div>
+      <div id="ownInfo" class="sub" style="margin-top:6px"></div>
     </section>
     <section class="card" id="exportCard" hidden>
       <h2>Export</h2>
@@ -140,6 +155,7 @@
 <script src="hair/styles.js"></script>
 <script src="hair/library.js"></script>
 <script src="hair/maker.js"></script>
+<script src="handoff_core.js"></script>
 <script src="hair/rig.js"></script>
 <script src="spring_core.js"></script>
 <script src="hair/spring.js"></script>
