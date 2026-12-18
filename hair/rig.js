@@ -5,13 +5,14 @@
 //   1. Where a piece hangs free. Loose locks (and the locks style's ropes): below the mouth in front of the ears, below
 //      1.5 cm under the ears behind them (the back of the skull curves in under the ears). A beard: below the chin.
 //      Braids and tails: from 1 cm below their top, where they leave their tie. Shorter than FREE_MIN: on the head.
-//   2. The chains. Loose locks make at most four: the back fall's left and right halves (blended across 3 cm either side
-//      of the middle, so the back never splits) and the front locks left and right, front or back of the shoulders. A
-//      beard is one chain. Each braid and each tail is a chain (plaits starting within CLUSTER of each other).
-//   3. Bones: one for every BONE_LEN of a chain's length, 1 to 4 (front locks 3 at most; a tail at least 4, a beard
-//      at least 3, as approved); all chains at most 15 bones,
-//      with hair_root 16: the chain with the most bones (then the longest) gives one up first; past one bone each,
-//      the shortest chain's hair stays on the head.
+//   2. The chains sit in the shared skeleton's fixed hair slots (agreed with MeshTailor 18 Dec 2026; bones 155-172):
+//      hair_back_l/_r (4 bones each), hair_side_l/_r (3 each), hair_beard (3). Loose locks: the back fall's left and
+//      right halves (blended across 3 cm either side of the middle, so the back never splits) and the side locks left
+//      and right, front of the shoulders. A beard is one chain. Each braid or tail (plaits starting within CLUSTER of
+//      each other) takes the side slot of its side, or a back slot when it starts in the middle; a slot already taken
+//      takes it in with what it holds.
+//   3. Bones: one for every BONE_LEN of a chain's length, up to the slot's size (a tail at least 4, a braid and a beard
+//      at least 3, as approved, where the slot has room). With hair_root, at most 18 hair bones.
 //   4. Weights: each connected piece of the hair (a card, a tube) follows one hanging strand whole: the strand it was
 //      made from, if that hangs; a card made from none follows the one most of its points lie nearest (or the head if
 //      none is near); a solid not made round a hanging strand (the top's shell, a knot, the beard's root layer) stays
@@ -23,10 +24,12 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const N = NODE ? require("./np.js") : root.MeshBarberNp;
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
-  const MAX_BONES = 16, MAX_PER_CHAIN = 4, MAX_FRONT = 3, FREE_MIN = 0.05, CLUSTER = 0.05, BONE_LEN = 0.07, BAND = 0.05, SOFT = 0.03, REACH = 0.035, SAMPLES = 41;
+  const MAX_BONES = 18, MAX_PER_CHAIN = 4, FREE_MIN = 0.05, CLUSTER = 0.05, BONE_LEN = 0.09, BAND = 0.05, SOFT = 0.03, REACH = 0.035, SAMPLES = 41;
   // a braid or tail that starts more than SIDE from the middle is a left or right one; the approved rig's bone counts
   // (Reel F, 27 Nov) kept as floors: a tail whips on 4 bones, a beard swings on 3
-  const SIDE = 0.02, FLOOR = { tail: 4, beard: 3 };
+  const SIDE = 0.02, FLOOR = { tail: 4, beard: 3, braid: 3 };
+  // the shared skeleton's hair slots (bones 155-172 of 173, under hair_root on the head) and how many bones each has
+  const SLOTS = ["back_l", "back_r", "side_l", "side_r", "beard"], SLOT_SIZE = { back: 4, side: 3, beard: 3 };
   // the pieces that can hang: paths of strands, plaits and cores (not the top's cards, buns, the beard's root layer or wisps)
   const HANGS = new Set(["locks", "locks_in", "braid", "braid_tube", "tail", "tail_tube", "rope_tube", "beard", "beard_core_tube"]);
   const SORT = { tail: "tail", tail_tube: "tail", braid: "braid", braid_tube: "braid", rope_tube: "fall", locks: "fall", locks_in: "fall", beard: "beard", beard_core_tube: "beard" };
@@ -84,13 +87,13 @@
   function chains(H, rec) {
     const s = H.scale, Lv = levels(H), fp = freePieces(H, rec, Lv), C = H.C, list = [];
     const add = (name, sort, side, homes) => { if (homes.some(h => h.share > 0)) list.push({ name, sort, side, homes: homes.filter(h => h.share > 0) }); };
-    // loose locks: the back fall's halves and the front locks, by where the free part lies
+    // loose locks: the back fall's halves and the side locks, by where the free part lies
     const falls = fp.filter(p => p.sort === "fall"), front = p => p.mid[0] > Lv.shoulderX, left = p => p.mid[1] - C[1];
     const soft = p => BRK === "hardhalves" ? (left(p) > 0 ? 1 : 0) : N.clip((left(p) + SOFT * s) / (2 * SOFT * s), 0, 1);
     add("back_l", "fall", "l", falls.filter(p => !front(p)).map(p => ({ p, share: soft(p) })));
     add("back_r", "fall", "r", falls.filter(p => !front(p)).map(p => ({ p, share: 1 - soft(p) })));
-    add("front_l", "fall", "l", falls.filter(p => front(p) && left(p) > 0).map(p => ({ p, share: 1 })));
-    add("front_r", "fall", "r", falls.filter(p => front(p) && left(p) <= 0).map(p => ({ p, share: 1 })));
+    add("side_l", "fall", "l", falls.filter(p => front(p) && left(p) > 0).map(p => ({ p, share: 1 })));
+    add("side_r", "fall", "r", falls.filter(p => front(p) && left(p) <= 0).map(p => ({ p, share: 1 })));
     if (BRK === "beardsplit") fp.filter(p => p.sort === "beard").forEach((p, i) => add("beard_" + (i + 1), "beard", "", [{ p, share: 1 }]));
     else add("beard", "beard", "", fp.filter(p => p.sort === "beard").map(p => ({ p, share: 1 })));
     // braids and tails: plaits that all start within CLUSTER of each other are one braid (complete linkage)
@@ -108,27 +111,29 @@
     }
     const centre = g => { const c = [0, 0, 0]; for (const p of g) for (let k = 0; k < 3; k++) c[k] += p.start[k] / g.length; return c; };
     ties.sort((a, b) => a.g[0].ri - b.g[0].ri);
-    const sideOf = c => { const y = c[1] - C[1]; return Math.abs(y) > SIDE * s ? (y > 0 ? "l" : "r") : c[0] > C[0] ? "front" : "back"; };
-    for (const t of ties) add(t.sort + "_" + sideOf(centre(t.g)), t.sort, sideOf(centre(t.g)), t.g.map(p => ({ p, share: 1 })));
-    // each chain's middle line (its pieces' free parts, by share) and length; bones by length
+    // the skeleton's fixed hair slots (agreed with MeshTailor, 18 Dec 2026): a braid or tail starting more than SIDE
+    // left or right of the middle takes that side's slot, one in the middle a back slot (the left, then the right if
+    // the left is taken); a slot already taken takes the plait in with what it has (its first sort sets its swing)
+    const sideOf = c => { const y = c[1] - C[1]; return Math.abs(y) > SIDE * s ? (y > 0 ? "l" : "r") : ""; };
+    const slotOf = name => list.find(c => c.name === name);
+    for (const t of ties) {
+      const sd = sideOf(centre(t.g)), homes = t.g.map(p => ({ p, share: 1 }));
+      const name = sd ? "side_" + sd : !slotOf("back_l") ? "back_l" : !slotOf("back_r") ? "back_r" : "back_l";
+      const have = slotOf(name);
+      if (have && BRK !== "slotclash") have.homes = have.homes.concat(homes);
+      else add(name, t.sort, sd || (name === "back_l" ? "l" : "r"), homes);
+    }
+    list.sort((a, b) => SLOTS.indexOf(a.name) - SLOTS.indexOf(b.name));
+    // each chain's middle line (its pieces' free parts, by share) and length; bones by length, within the slot's size
     for (const c of list) {
       const line = new Float64Array(SAMPLES * 3); let tw = 0, L = 0;
       for (const { p, share } of c.homes) { const q = along(p.P, p.s, p.s0, p.s0 + p.L, SAMPLES); for (let k = 0; k < line.length; k++) line[k] += q[k] * share; tw += share; L += p.L * share; }
       for (let k = 0; k < line.length; k++) line[k] /= tw; c.L = L / tw; c.line = line;
-      c.n = Math.max(BRK === "nofloor" ? 1 : FLOOR[c.sort] || 1, Math.min(c.name.startsWith("front") ? MAX_FRONT : MAX_PER_CHAIN, Math.ceil(c.L / (BONE_LEN * s))));
+      const cap = BRK === "slotsize" ? 9 : SLOT_SIZE[c.name.replace(/_[lr]$/, "")] || 1;
+      c.n = Math.min(cap, Math.max(BRK === "nofloor" ? 1 : FLOOR[c.sort] || 1, Math.ceil(c.L / (BONE_LEN * s))));
     }
-    // within the budget: bones come off the chain with the most (then the longest) first
-    const budget = MAX_BONES - 1;
-    const total = () => list.reduce((a, c) => a + c.n, 0);
-    while (total() > budget && BRK !== "toomanybones") {
-      let k = 0; list.forEach((c, i) => { if (c.n > list[k].n || (c.n === list[k].n && c.L > list[k].L)) k = i; });
-      if (list[k].n > 1) { list[k].n--; continue; }
-      // every chain down to one bone and still too many: the shortest chain's hair stays on the head
-      let j = 0; list.forEach((c, i) => { if (c.L < list[j].L) j = i; }); list.splice(j, 1);
-    }
-    // names: hair_<name>, numbered where two share one; bones _01, _02 ... from the root down
-    const seen = {}; list.forEach(c => { seen[c.name] = (seen[c.name] || 0) + 1; });
-    const k2 = {}; list.forEach(c => { if (seen[c.name] > 1) { k2[c.name] = (k2[c.name] || 0) + 1; c.name = c.name + "_" + k2[c.name]; } c.name = "hair_" + c.name; });
+    // names: hair_<slot>; bones _01, _02 ... from the root down
+    list.forEach(c => { c.name = "hair_" + c.name; });
     for (const c of list) {
       const sa = arc(c.line), Lc = sa[sa.length - 1], J = along(c.line, sa, 0, Lc, c.n + 1);
       c.Lc = Lc; c.members = c.homes.map(h => h.p.ri); c.pieces = c.homes.map(h => h.p);
@@ -223,7 +228,7 @@
     return { chains: list, bones, weights: parts.map(([, V, F, e]) => weigh(H, list, V, F, e && e.R, e && e.uv)) };
   }
 
-  const api = { rig, chains, weigh, freePieces, levels, MAX_BONES, MAX_PER_CHAIN, MAX_FRONT, FREE_MIN, BONE_LEN, BAND, HANGS };
+  const api = { rig, chains, weigh, freePieces, levels, MAX_BONES, MAX_PER_CHAIN, SLOTS, SLOT_SIZE, FREE_MIN, BONE_LEN, BAND, HANGS };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberRig = api;
 })(typeof window !== "undefined" ? window : null);

@@ -50,9 +50,11 @@ const sims = RUNS.map(([name, rep, style, who, beard]) => { const res = M.make(r
 const hesk = sims[0];
 
 // 2. settings per chain as approved
-const want = { hair_back_l: SW.FALL, hair_back_r: SW.FALL, hair_front_l: SW.SIDE, hair_front_r: SW.SIDE, hair_beard: SW.BEARD, hair_tail_back: SW.TAIL, hair_braid_back: SW.BRAID };
-const wrong = []; for (const x of sims) for (const c of x.sim.chains) { const w = want[c.name]; if (!w || w.some((v, i) => Math.abs(c.chain.p[i] - (i === 3 ? v * x.sim.H.scale : v)) > 1e-12)) wrong.push(x.name + " " + c.name + " " + c.chain.p.map(v => +v.toFixed(3))); }
-check("each chain swings with its approved settings: the back fall, the front locks, a braid, a tail, a beard (stiffness, the pull to hang, damping, how far it keeps off the body)", !wrong.length && sims.every(x => x.sim.chains.length), wrong.slice(0, 3).join("; ") || sims.map(x => x.sim.chains.length).join(", ") + " chains");
+// (the slots as the shared skeleton names them; a tail or braid on its own sits in hair_back_l)
+const LOCKS = { hair_back_l: SW.FALL, hair_back_r: SW.FALL, hair_side_l: SW.SIDE, hair_side_r: SW.SIDE };
+const wants = [Object.assign({ hair_beard: SW.BEARD }, LOCKS), { hair_back_l: SW.TAIL }, { hair_back_l: SW.BRAID }, LOCKS, { hair_back_l: SW.TAIL }];
+const wrong = []; sims.forEach((x, k) => { for (const c of x.sim.chains) { const w = wants[k][c.name]; if (!w || w.some((v, i) => Math.abs(c.chain.p[i] - (i === 3 ? v * x.sim.H.scale : v)) > 1e-12)) wrong.push(x.name + " " + c.name + " " + c.chain.p.map(v => +v.toFixed(3))); } });
+check("each chain swings with its approved settings: the back fall, the side locks, a braid, a tail, a beard (stiffness, the pull to hang, damping, how far it keeps off the body)", !wrong.length && sims.every(x => x.sim.chains.length), wrong.slice(0, 3).join("; ") || sims.map(x => x.sim.chains.length).join(", ") + " chains");
 
 // 3. rest: the made shape, exactly, after the 2 s held still
 const restOff = sims.map(x => { const P = SW.player(x.sim), a = P.at(0), rest = []; for (const c of x.sim.chains) for (let i = 0; i < c.chain.n(); i++) { const W = c.rest[i]; rest.push([W[12] + W[4] * c.chain.len[i], W[13] + W[5] * c.chain.len[i], W[14] + W[6] * c.chain.len[i]]); } return Math.max(...a.tips.map((p, i) => dist(p, rest[i]))) * 1000; });
@@ -96,4 +98,21 @@ check("it settles: 1 s after the last sudden turn every tip moves under 1 cm a s
 
 // 7. the same every time
 { const a = SW.player(hesk.sim), b = SW.player(hesk.sim); a.at(3); b.at(3); check("the same run gives the same numbers", SW.fingerprint(a.raw()) === SW.fingerprint(b.raw())); }
+
+// 8. the hair cases for the suite's shared spring cases (test/data/hair_spring_cases.json, MeshTailor's format 1, made by
+// tools/make_spring_cases.js): the file is what the tool makes now, each case is the shared spring's own answer, and a case run
+// from its kept inputs stays within 0.1 mm of the tool's own swing
+{ const SC = require("../spring_core.js"), data = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "hair_spring_cases.json"), "utf8"));
+  const run = c => { const ch = new SC.Chain(c.chain.restRot, c.chain.restPos, c.chain.lens, c.params, c.chain.capLimit, c.chain.boneRadius); ch.init(c.init.R, c.init.t, c.init.gRest);
+    return c.frames.map(f => { ch.step(data.step, f.R, f.t, f.down, f.caps); return ch.tail.map(v => v.slice()); }); };
+  let worst = 0; for (const c of data.cases) run(c).forEach((fr, k) => fr.forEach((v, i) => { for (let d = 0; d < 3; d++) worst = Math.max(worst, Math.abs(v[d] - c.frames[k].joints[i][d])); }));
+  const now = require("../tools/make_spring_cases.js").cases(), same = JSON.stringify(now) === JSON.stringify(data.cases);
+  const kinds = new Set(data.cases.map(c => c.params.join(",")));
+  check("the hair cases for the shared spring cases: what tools/make_spring_cases.js makes now, each the shared spring's own answer (within a millionth of a millimetre), every approved spring (fall, side, beard, tail, braid) and a figure near a pole", same && worst < 1e-9 && kinds.size >= 5 && data.cases.length >= 6, data.cases.length + " cases, " + kinds.size + " springs, largest difference " + worst.toExponential(1) + " m" + (same ? "" : ", the file is out of date"));
+  // the tool's own swing over the same steps (inputs unrounded)
+  const tobbSim = SW.setup(tobb, M.make(tobb.head.V, "thinning_locks", HC.LM, "man", "long_full")), P = SW.player(tobbSim, { settle: 0, start: 0.9 });
+  const c0 = data.cases.find(c => c.name === "hesk_back_fall"), st = P.at((c0.frames.length) * SW.DT), k0 = tobbSim.chains.findIndex(c => c.name === "hair_back_l"), off = tobbSim.chains.slice(0, k0).reduce((a, c) => a + c.chain.n(), 0);
+  const last = c0.frames[c0.frames.length - 1].joints, gap = Math.max(...last.map((v, i) => dist(v, st.tips[off + i])));
+  check("a hair case run from its kept inputs stays within 0.1 mm of the tool's own swing", gap < 1e-4, (gap * 1000).toFixed(4) + " mm");
+}
 done();

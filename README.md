@@ -46,21 +46,25 @@ Now (stages 1 and 2):
 
 - Exports for game engines: **Figure with hair** writes the figure's own file with the hair added, skinned to the
   head bone, and nothing already in the file changed; **Hair only** writes the hair alone on a bone named `head`, for
-  adding to the figure in an engine by bone name. Where hair hangs free it gets small bones of its own, laid out as
-  the approved hair movement was (27 Nov): a `hair_root` bone on the head, and under it the back's left and right
-  halves (`hair_back_l`, `hair_back_r`, sharing the locks down the middle), the front locks (`hair_front_l`,
-  `hair_front_r`), one chain for a beard (3 bones), and a chain for each braid or tail from its tie (a tail 4 bones),
-  bones `_01`, `_02`… down each chain, 16 in all at most. Loose locks hang free below the mouth in front of the ears
-  and below 1.5 cm under the ears behind them, a beard below the chin; each eases off the head over 5 cm. Every card
-  and tube follows the
-  strand it was made from. Checked in Blender: it opens as one skeleton, the hair sits where it was made, turns with
-  the head, swings with its own bones, and survives Blender's own export.
+  adding to the figure in an engine by bone name. Where hair hangs free it gets small bones of its own in the shared
+  skeleton's fixed hair slots (agreed with MeshTailor, 18 Dec): a `hair_root` bone on the head, and under it
+  `hair_back_l` and `hair_back_r` (the back's halves, sharing the locks down the middle, 4 bones each), `hair_side_l`
+  and `hair_side_r` (the side locks, or a braid on that side, 3 each) and `hair_beard` (3); a single tail or braid
+  down the back takes `hair_back_l`. Bones `_01`, `_02`… down each chain, 18 in all at most, as the approved hair
+  movement's rig was laid out (27 Nov). Loose locks hang free below the mouth in front of the ears and below 1.5 cm
+  under the ears behind them, a beard below the chin; each eases off the head over 5 cm. Every card and tube follows
+  the strand it was made from. Each export also carries the suite's swing hand-off (version 2, the same as
+  MeshTailor's): each chain's bones, approved spring, joint sizes and rest places, and the capsules round the body,
+  in the file's extras and beside it as `<file>.swing.json`. Checked in Blender: it opens as one skeleton, the hair
+  sits where it was made, turns with the head, swings with its own bones, and survives Blender's own export.
 - **Swing** plays the approved hair movement (27 Nov) on the hair's own bones: the head turns, nods and looks up, the
-  body bends, then a sudden turn and hold. The spring is the approved core (`tools/hair_spring.h`) ported line for line
-  to `hair/spring.js`, with the approved settings for the back fall, front locks, braids, tails and beards, colliders on
-  the head, neck, back, chest and shoulders, a fixed step whatever the frame rate, and down always the figure's own.
+  body bends, then a sudden turn and hold. The spring is the suite's shared `spring_core.js` (home MeshTailor), the
+  approved core (`tools/hair_spring.h`) line for line, with the approved settings for the back fall, side locks,
+  braids, tails and beards, colliders on the head, neck, back, chest and shoulders, a fixed step whatever the frame
+  rate, and down always the figure's own. Hair test cases for the shared spring are in
+  `test/data/hair_spring_cases.json` (`tools/make_spring_cases.js`).
 
-Coming, in order: swinging hair in the page (6), your own styles (7), the release (8).
+Coming, in order: your own styles (7), the release (8).
 
 ## Proof
 

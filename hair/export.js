@@ -13,6 +13,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const req = (p, g) => (NODE ? require(p) : root[g]);
   const G = req("../glb_core.js", "GlbCore"), GO = req("./glb_out.js", "MeshBarberGlbOut"), RIG = req("./rig.js", "MeshBarberRig");
+  const SW = req("./spring.js", "MeshBarberSpring");
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
 
   // ---------- the strand picture as a PNG (the caller deflates; Node's zlib and the browser's CompressionStream both
@@ -135,9 +136,10 @@
     if (bodySkin.skeleton !== undefined) json._skeleton = bodySkin.skeleton;
     const nodes = addHair(json, A, sk, res.colour, png, joints, ibm);
     const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat(nodes);
-    json.extras = Object.assign({}, json.extras || {}, { meshbarber: extrasOf(res, sk) });
+    const swing = swingOf(report, res, sk);
+    json.extras = Object.assign({}, json.extras || {}, { meshbarber: extrasOf(res, sk) }, swing ? { swing } : {});
     if (BRK === "bodytouch") json.accessors[0].count = Math.max(1, json.accessors[0].count - 1); // break: an old accessor rewritten
-    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length };
+    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length, swing };
   }
 
   // the hair alone, on a "head" bone where the figure's is (headWorld: its world matrix; from the figure's file)
@@ -148,8 +150,15 @@
     for (const p of sk.parts) p.Jf = Uint16Array.from(p.J);
     json._skeleton = 0;
     const nodes = addHair(json, A, sk, res.colour, png, joints, ibm); json.scenes[0].nodes = json.scenes[0].nodes.concat(nodes);
-    json.extras = { meshbarber: extrasOf(res, sk) };
-    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), parts: sk.parts.length };
+    const swing = swingOf(report, res, sk);
+    json.extras = Object.assign({ meshbarber: extrasOf(res, sk) }, swing ? { swing } : {});
+    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), parts: sk.parts.length, swing };
+  }
+  // the swing hand-off (version 2, the suite's shared form; hair/spring.js handoff): in the file's extras as "swing", and
+  // given back for the page to save beside the file as <file>.swing.json with the same content. None where nothing hangs.
+  function swingOf(report, res, sk) {
+    if (!sk.rig.chains.length || BRK === "noswingout") return null;
+    return SW.handoff(SW.setup(report, res, null, sk.rig));
   }
   function extrasOf(res, sk) {
     return { style: res.style && res.style.id, who: res.who, beard: res.beard, bones: sk.rig.bones.length,

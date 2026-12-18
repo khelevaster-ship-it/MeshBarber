@@ -1,11 +1,13 @@
 // The hair's swing (plan stage 6): the approved hair movement (stage 3, Reel F, approved 27 Nov 2026:
 // notes/hair_stage3/movement, core/hair_spring.h) run on the hair bones of hair/rig.js, for the page's preview.
-//   - The spring rule is the approved C++ core line for line (tools/hair_spring.h is that file): each bone's tip keeps its
+//   - The spring rule is the suite's shared spring_core.js (home MeshTailor, synced and pinned here), the approved C++
+//     core line for line (tools/hair_spring.h is that file): each bone's tip keeps its
 //     own velocity (damped against the head's own move), is pulled toward its rest direction turned toward "down" by the
 //     share `gravity` (so at rest the hair keeps exactly its made shape), keeps its length, and its tip and middle are
 //     pushed out of a few capsules on the body. Fixed step DT (1/120 s) whatever the frame rate. test/swing_checks.js
 //     holds it to the C++ core's own numbers (test/data/spring_ref.json, made by tools/make_spring_ref.sh).
-//   - Settings per chain as approved: the back fall FALL, the front locks SIDE, braids BRAID, a tail TAIL, a beard BEARD.
+//   - Settings per chain as approved, by what hangs in it: the back fall FALL, the side locks SIDE, braids BRAID, a tail
+//     TAIL, a beard BEARD (a slot holding side locks and a braid swings as its first, the locks).
 //   - "Down" is the figure's own down (toward the planet's centre in a game), never a world axis.
 //   - Colliders as the approved game set: two head capsules fitted inside the crown's hair (and above the jaw and nape), the
 //     neck, three upright capsules down the back and chest, the two shoulders, each riding its own body bone; each bone keeps
@@ -19,75 +21,16 @@
   const RIG = NODE ? require("./rig.js") : root.MeshBarberRig;
   const GO = NODE ? require("./glb_out.js") : root.MeshBarberGlbOut;
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
-  const DT = 1 / 120, SETTLE = 240, KAIR = 0.002;
+  const DT = 1 / 120, SETTLE = 240;
   // the approved settings (stiffness, gravity share, drag, radius), stage 3's rig.py
   const FALL = [1.0, 0.9, 0.20, 0.012], SIDE = [1.0, 0.85, 0.20, 0.012], BRAID = [1.4, 0.8, 0.18, 0.015], TAIL = [1.4, 0.6, 0.18, 0.02], BEARD = [2.5, 0.5, 0.30, 0.015];
-  const paramsOf = c => (c.sort === "beard" ? BEARD : c.sort === "tail" ? TAIL : c.sort === "braid" ? BRAID : /front/.test(c.name) ? SIDE : FALL);
+  const paramsOf = c => (c.sort === "beard" ? BEARD : c.sort === "tail" ? TAIL : c.sort === "braid" ? BRAID : /side/.test(c.name) ? SIDE : FALL);
 
-  // ---------- the core: tools/hair_spring.h, line for line ----------
-  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
-  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const len = a => Math.sqrt(dot(a, a)), norm = a => { const l = len(a); return l > 1e-12 ? mul(a, 1 / l) : [0, 1, 0]; };
-  const qmul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
-    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
-  const conj = q => [-q[0], -q[1], -q[2], q[3]];
-  const rot = (q, v) => { const u = [q[0], q[1], q[2]], t = mul(cross(u, v), 2.0); return add(add(v, mul(t, q[3])), cross(u, t)); };
-  const qnorm = q => { const l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]); return [q[0] / l, q[1] / l, q[2] / l, q[3] / l]; };
-  function fromTo(a, b) {
-    const d = dot(a, b), c = cross(a, b);
-    if (d < -0.999999) { const ax = norm(cross(a, Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])); return [ax[0], ax[1], ax[2], 0]; }
-    return qnorm([c[0], c[1], c[2], 1.0 + d]);
-  }
-  function qpow(q, w) {
-    if (q[3] < 0) q = [-q[0], -q[1], -q[2], -q[3]];
-    const s = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]); if (s < 1e-12) return [0, 0, 0, 1];
-    const a = Math.atan2(s, q[3]) * w, k = Math.sin(a) / s; return [q[0] * k, q[1] * k, q[2] * k, Math.cos(a)];
-  }
-  class Chain {
-    // rest data in the root frame (carried rigidly by the head): restRot[i], restPos[i] (bone i > 0: [0, len[i-1], 0]), len[i];
-    // p = [stiffness, gravity, drag, radius]; capLimit: per bone and capsule (bone-major), or null; boneRadius per bone, or null
-    constructor(restRot, restPos, lens, p, capLimit, boneRadius) { Object.assign(this, { restRot, restPos, len: lens, p, capLimit, boneRadius }); }
-    n() { return this.len.length; }
-    init(R0, t0, gRestWorld) {
-      const N = this.n(); this.gRest = []; this.tail = []; this.prev = []; this.outRot = []; this.outPos = [];
-      let pr = R0, pp = t0; this.lastRoot = t0;
-      for (let i = 0; i < N; ++i) {
-        this.gRest[i] = rot(conj(pr), gRestWorld);
-        const h = add(pp, rot(pr, this.restPos[i])), r = qmul(pr, this.restRot[i]);
-        this.tail[i] = add(h, rot(r, [0, this.len[i], 0])); this.prev[i] = this.tail[i]; this.outRot[i] = r; this.outPos[i] = h; pr = r; pp = h;
-      }
-    }
-    step(dt, R0, t0, g, caps) {
-      const p = this.p, nK = caps.length; let pr = R0, pp = t0;
-      for (let i = 0; i < this.n(); ++i) {
-        const h = add(pp, rot(pr, this.restPos[i])), rig = qmul(pr, this.restRot[i]), dRig = rot(rig, [0, 1, 0]);
-        const cur = this.tail[i], vRoot = sub(t0, this.lastRoot);
-        const vel = BRK === "nodrag" ? sub(cur, this.prev[i]) : add(mul(vRoot, 1.0 - KAIR), mul(sub(sub(cur, this.prev[i]), vRoot), 1.0 - p[2]));
-        const qd = qpow(fromTo(rot(pr, this.gRest[i]), g), p[1]), dT = rot(qd, dRig);
-        let nx = add(add(cur, vel), mul(dT, p[0] * dt));
-        nx = add(h, mul(norm(sub(nx, h)), this.len[i]));
-        if (BRK !== "nocaps") for (let c = 0; c < nK; ++c) {
-          const K = caps[c], ab = sub(K.b, K.a); let t = dot(sub(nx, K.a), ab) / Math.max(dot(ab, ab), 1e-12);
-          t = t < 0 ? 0 : (t > 1 ? 1 : t); const q = add(K.a, mul(ab, t)), d = sub(nx, q), dl = len(d);
-          let rr = K.r + (this.boneRadius ? this.boneRadius[i] : p[3]);
-          if (this.capLimit && this.capLimit[i * nK + c] < rr) rr = this.capLimit[i * nK + c];
-          if (dl < rr) { nx = add(q, mul(norm(d), rr)); nx = add(h, mul(norm(sub(nx, h)), this.len[i])); }
-          const m = mul(add(h, nx), 0.5); let tm = dot(sub(m, K.a), ab) / Math.max(dot(ab, ab), 1e-12);
-          tm = tm < 0 ? 0 : (tm > 1 ? 1 : tm); const qm = add(K.a, mul(ab, tm)), dm = sub(m, qm), dml = len(dm);
-          if (dml < rr) { nx = add(nx, mul(norm(dm), 2.0 * (rr - dml))); nx = add(h, mul(norm(sub(nx, h)), this.len[i])); }
-        }
-        this.prev[i] = cur; this.tail[i] = nx;
-        const r = qnorm(qmul(fromTo(dRig, norm(sub(nx, h))), rig)); this.outRot[i] = r; this.outPos[i] = h; pr = r; pp = h;
-      }
-      this.lastRoot = t0;
-    }
-  }
-  // FNV-1a over the doubles' bytes (little-endian), as the core's Fingerprint
-  function fingerprint(arr) {
-    const b = new Uint8Array(Float64Array.from(arr).buffer); let h = 0xcbf29ce484222325n; const P = 0x100000001b3n, M = (1n << 64n) - 1n;
-    for (let i = 0; i < b.length; i++) { h ^= BigInt(b[i]); h = (h * P) & M; }
-    return h.toString(16).padStart(16, "0");
-  }
+  // ---------- the core: the suite's shared spring (spring_core.js, home MeshTailor), tools/hair_spring.h line for line;
+  // its swing-plan extras (wind, cone, ground) stay off here, as approved ----------
+  const SC = NODE ? require("../spring_core.js") : root.SpringCore;
+  if (BRK === "nodrag" || BRK === "nocaps") SC.setBreak(BRK);
+  const { add, sub, mul, dot, cross, len, norm, qmul, conj, rot, qnorm, fromTo, qpow, Chain, fingerprint } = SC;
 
   // ---------- 3x3 / 4x4 helpers (column-major 4x4, as glTF) ----------
   const m4mul = (A, B) => { const o = new Float64Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += A[k * 4 + r] * B[c * 4 + k]; o[c * 4 + r] = s; } return o; };
@@ -203,9 +146,9 @@
     const m = new Float64Array(16); for (let k = 0; k < 3; k++) { m[k] = X[k]; m[4 + k] = Y[k]; m[8 + k] = Z[k]; m[12 + k] = b.head[k]; } m[15] = 1; return m;
   }
   // sim: the rig, the chains in the spring's form, the colliders, each bone's rest clearance and limits
-  function setup(report, res, parts) {
+  function setup(report, res, parts, rig) {
     parts = parts || GO.hairParts(res.H, res).filter(p => p[3]);
-    const R = RIG.rig(res, parts), B = bodyOf(report), H = res.H, hw = B.W[B.byName.get("head")];
+    const R = rig || RIG.rig(res, parts), B = bodyOf(report), H = res.H, hw = B.W[B.byName.get("head")];
     const crown = []; for (const [nm, V] of parts) if (/^hair_cards_crown/.test(nm)) for (let i = 0; i < V.length; i += 12) crown.push([V[i], V[i + 1], V[i + 2]]);
     const caps = R.chains.length ? colliders(H, B, crown) : [];
     // the root frame: the head bone's place and turn (scale left out)
@@ -224,6 +167,29 @@
       return { name: c.name, sort: c.sort, rest: Ws, chain: new Chain(restRot, restPos, lens, p, BRK === "nolimit" ? null : lim, BRK === "thinfall" ? null : rad) };
     });
     return { R, B, caps, chains, parts, R0, t0, H };
+  }
+
+  // ---------- the swing hand-off, version 2 (villager swing plan, "The hand-off"; the same as MeshTailor's rig_core.js
+  // swingExport, checked by its checkHandoff): what a game needs to swing the hair on the figure's own bones ----------
+  // Each slot's chain: name, group (hair or beard), bones by name, its approved spring (stiffness, damping = the core's drag,
+  // gravity share), wind share and cone (PLACEHOLDERS: wind 0.5 until the game's wind is looked at; cone 180, i.e. none, as
+  // the approved movement has none), each joint's radius and its clearance from each capsule (null: that capsule only by
+  // its radius), and rest: each bone's start in the head bone's own frame (its place and turn, no scale), metres, with tip
+  // the last bone's end. Capsules by bone name, with their two ends at rest (a, b: metres, the figure's front/left/up
+  // axes, from the head bone's place; each end rides its own bone). Lengths in metres and in body units (hips to neck).
+  const r4 = v => +v.toFixed(4);
+  function handoff(sim) {
+    const B = sim.B, hp = B.pos("head"), z = len(sub(B.pos("neck_01"), B.pos("pelvis"))), both = v => ({ m: r4(v), body: r4(v / z) });
+    const R0i = m4inv(m4of(sim.R0, sim.t0)), inHead = P => (BRK === "restframe" ? sub(P, sim.t0) : m4pt(R0i, P)).map(r4);
+    return { version: 2, rule: "spring_core.js: the approved hair spring (Reel F); cone, wind and ground off unless set", step: +(DT).toFixed(9),
+      units: "metres", frame: { front: "+x", left: "+y", up: "+z" }, bodyUnit: r4(z), collar: null,
+      chains: sim.chains.map(c => { const C = c.chain, nK = sim.caps.length;
+        return { name: c.name, group: c.sort === "beard" ? "beard" : "hair", sort: c.sort, bones: sim.R.chains.find(q => q.name === c.name).bones.map(b => b.name),
+          stiffness: r4(C.p[0]), damping: r4(C.p[2]), gravity: r4(C.p[1]), wind: BRK === "nowindshare" ? -1 : 0.5, cone: 180,
+          joints: C.len.map((_, k) => ({ radius: both(C.boneRadius ? C.boneRadius[k] : C.p[3]),
+            clearance: C.capLimit ? sim.caps.map((_, q) => (C.capLimit[k * nK + q] >= 1e8 ? null : r4(C.capLimit[k * nK + q]))) : null })),
+          rest: c.rest.map(W => inHead([W[12], W[13], W[14]])), tip: inHead((W => [W[12] + W[4] * C.len[C.len.length - 1], W[13] + W[5] * C.len[C.len.length - 1], W[14] + W[6] * C.len[C.len.length - 1]])(c.rest[c.rest.length - 1])) }; }),
+      capsules: sim.caps.map(c => ({ name: c.name, from: c.ba, to: c.bb, radius: both(c.r), a: sub(c.a, hp).map(r4), b: sub(c.b, hp).map(r4) })) };
   }
 
   // ---------- a run: the figure in a frame on the planet (F: 3x3 columns = the figure's x, y, z in the world) ----------
@@ -295,7 +261,7 @@
   }
   function carries(sim, state, rest) { rest = rest || restBones(sim); return state.bones.map((W, j) => m4mul(W, m4inv(rest[j]))); }
 
-  const api = { DT, SETTLE, ROM, FALL, SIDE, BRAID, TAIL, BEARD, paramsOf, Chain, fingerprint, setup, player, pose, bodyOf, romTurns, colliders, restBones, skin, carries, m4mul, m4inv, m4pt, m4of, quatOf, qmul, axisAngle };
+  const api = { handoff, DT, SETTLE, ROM, FALL, SIDE, BRAID, TAIL, BEARD, paramsOf, Chain, fingerprint, setup, player, pose, bodyOf, romTurns, colliders, restBones, skin, carries, m4mul, m4inv, m4pt, m4of, quatOf, qmul, axisAngle };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberSpring = api;
 })(typeof window !== "undefined" ? window : null);

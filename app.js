@@ -256,8 +256,11 @@
     if (which === "figure") out = EX.figureFile(fig, f.report, h.res, png);
     else { const hw = GlbCore.nodeWorlds(fig.json).world[f.report.skel.nodes[f.report.headBone]]; out = EX.hairFile(f.report, h.res, png, hw); }
     const name = base + (which === "figure" ? "_with_hair.glb" : "_hair.glb"); save(out.bytes, name);
-    $("exportInfo").textContent = name + ": " + (out.bones.length ? out.bones.length + " hair bone" + (out.bones.length > 1 ? "s" : "") + " for what hangs free, on the head bone" : "no hair bones (nothing hangs free); the hair follows the head bone") + ".";
-    S.exported = { which, name, size: out.bytes.length, bones: out.bones };
+    // the swing hand-off beside the file, the same content as its extras (so an importer never depends on extras)
+    const side = out.swing ? name.replace(/\.glb$/, ".swing.json") : null;
+    if (side) { const u = URL.createObjectURL(new Blob([JSON.stringify(out.swing, null, 1)], { type: "application/json" })), a = document.createElement("a"); a.href = u; a.download = side; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+    $("exportInfo").textContent = name + ": " + (out.bones.length ? out.bones.length + " hair bone" + (out.bones.length > 1 ? "s" : "") + " for what hangs free, on the head bone" : "no hair bones (nothing hangs free); the hair follows the head bone") + "." + (side ? " Its swing settings are in the file and beside it in " + side + "." : "");
+    S.exported = { which, name, size: out.bytes.length, bones: out.bones, sidecar: side, swing: out.swing };
     return S.exported;
   }
   /* ---------- swing: the approved hair movement on the hair's own bones (hair/spring.js) ---------- */

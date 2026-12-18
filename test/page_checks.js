@@ -13,7 +13,7 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
-  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)",
+  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
@@ -24,6 +24,7 @@ const EDITS = {
   swingstiff: ["app.js", "headOnly = false;", "headOnly = true;"],
   swingbody: ["app.js", "b.matrix.fromArray(Lf); b.matrix.decompose(b.position, b.quaternion, b.scale);", ""],
   exportclick: ["app.js", "addEventListener(\"click\", () => exportHair(\"figure\"));", "addEventListener(\"click\", () => {});"],
+  nosidecar: ["app.js", "const side = out.swing ? name.replace(", "const side = false && out.swing ? name.replace("],
   exportplace: ["hair/export.js", "const at = p => dir(p).map(x => x * u);", "const at = p => dir(p).map(x => x * u + 0.05);"],
   scalplight: ["app.js", "if (S.showScalp) {", "if (false) {"],
   stepclick: ["app.js", "addEventListener(\"click\", () => setStep(s));", "addEventListener(\"click\", () => {});"],
@@ -46,7 +47,7 @@ const EDITS = {
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshbarber-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model", "head", "hair"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -106,11 +107,15 @@ function copyPage() {
     }
     { // stage 5: export, the figure's file with the hair and the hair alone
       const G = require("../glb_core.js"), shown = await page.evaluate(() => !document.getElementById("exportCard").hidden);
-      const got = {};
+      const got = {}, side = {}, dls = []; page.on("download", d => dls.push(d));
       for (const [btn, key] of [["#exportFigure", "figure"], ["#exportHair", "hair"]]) {
-        const dl = page.waitForEvent("download", { timeout: 60000 }).catch(() => null); await page.click(btn); const d = await dl;
-        if (d) { const p = path.join(tmp, key + ".glb"); await d.saveAs(p); got[key] = { name: d.suggestedFilename(), g: G.parse(new Uint8Array(fs.readFileSync(p))) }; }
+        dls.length = 0; await page.click(btn);
+        // the file, then (where hair hangs) its swing hand-off beside it
+        for (let w = 0; w < 600 && !(dls.length >= 2 || (dls.length === 1 && w > 40)); w++) await page.waitForTimeout(100);
+        for (const d of dls.slice()) { const nm = d.suggestedFilename(), p = path.join(tmp, nm); await d.saveAs(p);
+          if (/\.glb$/.test(nm)) got[key] = { name: nm, g: G.parse(new Uint8Array(fs.readFileSync(p))) }; else side[key] = { name: nm, h: JSON.parse(fs.readFileSync(p, "utf8")) }; }
       }
+      page.removeAllListeners("download");
       const orig = G.parse(new Uint8Array(fs.readFileSync(F.TOBB))), ok = !!(got.figure && got.hair);
       const hairMeshes = g => g.json.nodes.filter(n => n.mesh !== undefined && /^hair_/.test(n.name));
       check("with hair grown, the Export card's two buttons download the figure with its hair and the hair alone", shown && ok && /_with_hair\.glb$/.test(got.figure.name) && /_hair\.glb$/.test(got.hair.name), ok ? got.figure.name + ", " + got.hair.name : "no download");
@@ -122,6 +127,10 @@ function copyPage() {
         for (const n of hairMeshes(got.figure.g)) { const P = got.figure.g.accessor(fj.meshes[n.mesh].primitives[0].attributes.POSITION); for (let v = 0; v < P.length; v += 3) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], P[v + k]); hi[k] = Math.max(hi[k], P[v + k]); } }
         const b = await page.evaluate(() => window.__meshbarberApi.hairBox()), near = b && [0, 1, 2].every(k => Math.abs(b.min[k] - lo[k]) < 0.002 && Math.abs(b.max[k] - hi[k]) < 0.002);
         check("the exported hair lies exactly where it grew on the page", near, b ? "page " + b.min.map(v => v.toFixed(3)) + " to " + b.max.map(v => v.toFixed(3)) + ", file " + lo.map(v => v.toFixed(3)) + " to " + hi.map(v => v.toFixed(3)) : "");
+        // the swing hand-off saved beside each file, the same as its extras, passing the shared importer check
+        const { checkHandoff } = require("./handoff_check.js"), hasBones = !!(fj.extras && fj.extras.swing);
+        const sideOk = ["figure", "hair"].every(k => side[k] && side[k].name === got[k].name.replace(/\.glb$/, ".swing.json") && JSON.stringify(side[k].h) === JSON.stringify(got[k].g.json.extras.swing) && !checkHandoff(side[k].h).length);
+        check("where hair hangs, each Export also saves the swing hand-off beside the file (<file>.swing.json, the same as the file's extras)", hasBones && sideOk, Object.values(side).map(x => x.name).join(", ") || "none");
         check("the hair-only file holds the hair on a bone named head", got.hair.g.json.nodes[0].name === "head" && hairMeshes(got.hair.g).length === hairMeshes(got.figure.g).length);
       }
     }

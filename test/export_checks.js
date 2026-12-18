@@ -1,5 +1,5 @@
 // Export checks (plan stage 5, node): the hair written into the figure's file on the head bone, with its own small
-// bones for what hangs free (tails, braids, long locks, long beards; at most 16), and a hair-only file; then the
+// bones for what hangs free (tails, braids, long locks, long beards) in the shared skeleton's fixed hair slots, and a hair-only file; then the
 // Blender round trip: Blender opens the file as one skeleton, the hair sits where it was made, follows the head when
 // the head turns, swings with its own bones and nothing else, and Blender's own export keeps the bones and the hair.
 //   node test/export_checks.js
@@ -16,7 +16,8 @@ const BREAKS = {
   beardsplit: "a beard split into many chains",
   oneclump: "every braid in one chain",
   nofloor: "the approved bone counts dropped (a tail on fewer than 4, a beard on fewer than 3)",
-  toomanybones: "no limit of 16 hair bones",
+  slotsize: "a hair slot given more bones than the shared skeleton has for it (back 4, side 3, beard 3)",
+  slotclash: "a braid put in a hair slot another chain already holds (two chains, one name)",
   perpoint: "each point weighted on its own (a card pulled apart between two chains)",
   hardweights: "no blend between the bones (hair kinks at each joint)",
   shellvotes: "a solid not made round a hanging strand (the beard's root layer, a knot) swinging with the strand nearest it",
@@ -27,6 +28,9 @@ const BREAKS = {
   bonematrix: "hair bones written as one matrix each (no clip can move them)",
   bonesroot: "every hair bone hung on the head, not on hair_root one after another down its chain",
   bodytouch: "a part of the figure's file rewritten",
+  noswingout: "no swing hand-off in the files (the game would have to guess each chain's spring)",
+  nowindshare: "a hand-off the shared importer check refuses (a chain's wind share out of range)",
+  restframe: "the hand-off's rest places in the figure's frame, not the head bone's own",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -47,26 +51,33 @@ for (const s of M.STYLES) for (const who of s.for) for (const bd of who === "man
 }
 const said = f => runs.filter(f).map(x => x.name);
 let worst = said(x => x.R.bones.length > RIG.MAX_BONES);
-check("every style: at most 16 hair bones (hair_root and 15 in chains)", !worst.length, worst.join("; ") || "most " + Math.max(...runs.map(x => x.R.bones.length)));
+check("every style: at most 18 hair bones (hair_root and the 17 slot bones)", !worst.length, worst.join("; ") || "most " + Math.max(...runs.map(x => x.R.bones.length)));
 worst = said(x => x.R.bones.length && x.R.bones[0].name !== "hair_root");
 check("every rig starts with hair_root on the head", !worst.length, worst.join("; "));
-worst = said(x => x.R.chains.filter(c => c.sort === "fall").length > 4 || x.R.chains.some(c => c.sort === "fall" && !/^hair_(back|front)_[lr]$/.test(c.name)));
-check("loose locks make at most four chains: the back's left and right halves, the front locks left and right", !worst.length, worst.join("; "));
+// the shared skeleton's fixed hair slots (agreed with MeshTailor 18 Dec 2026): names, sizes, one chain a slot
+const SLOT = { hair_back_l: 4, hair_back_r: 4, hair_side_l: 3, hair_side_r: 3, hair_beard: 3 };
+worst = said(x => x.R.chains.some(c => !(c.name in SLOT) || c.n > SLOT[c.name]) || new Set(x.R.chains.map(c => c.name)).size !== x.R.chains.length);
+check("every chain in one of the shared skeleton's hair slots (back_l/_r 4 bones, side_l/_r 3, beard 3), one chain a slot", !worst.length, worst.join("; "));
+worst = said(x => x.R.bones.some(b => b.name !== "hair_root" && !/^hair_(back_[lr]|side_[lr]|beard)_0[1-4]$/.test(b.name)));
+check("every hair bone named as the shared skeleton names it (hair_root, hair_back_l_01 ... hair_beard_03)", !worst.length, worst.join("; "));
+worst = said(x => x.R.chains.filter(c => c.sort === "fall").length > 4 || x.R.chains.some(c => c.sort === "fall" && !/^hair_(back|side)_[lr]$/.test(c.name)));
+check("loose locks make at most four chains: the back's left and right halves, the side locks left and right", !worst.length, worst.join("; "));
 worst = said(x => x.R.chains.filter(c => c.sort === "beard").length > 1);
 check("a beard swings as one: one chain", !worst.length, worst.join("; "));
 const by = (id, bd) => runs.find(x => x.id === id && x.bd === bd);
 const kinds = (id, bd) => by(id, bd).R.chains.map(c => c.name.replace("hair_", "") + " " + c.n).join(", ");
 const rigIs = (id, bd, want) => kinds(id, bd).split(", ").sort().join(", ") === want.split(", ").sort().join(", ");
-// the approved movement rig (Reel F, 27 Nov): Hesk back 3+3, front 3+3, beard 3; Ena braids 3+3; Tobb's tail 4
-check("the cast as approved for movement: Hesk back 3+3, front 3+3, beard 3", rigIs("thinning_locks", "long_full", "back_l 3, back_r 3, front_l 3, front_r 3, beard 3"), kinds("thinning_locks", "long_full"));
-check("the cast as approved for movement: Ena's braids 3 and 3", rigIs("buns_braids", undefined, "braid_l 3, braid_r 3"), kinds("buns_braids"));
-check("the cast as approved for movement: Tobb's tail on 4 bones", rigIs("top_knot_tail", undefined, "tail_back 4"), kinds("top_knot_tail"));
+// the approved movement rig (Reel F, 27 Nov): Hesk back 3+3, front 3+3, beard 3; Ena braids 3+3; Tobb's tail 4 (front
+// locks and braids now in the side slots, a single tail or braid in a back slot)
+check("the cast as approved for movement: Hesk back 3+3, front 3+3, beard 3", rigIs("thinning_locks", "long_full", "back_l 3, back_r 3, side_l 3, side_r 3, beard 3"), kinds("thinning_locks", "long_full"));
+check("the cast as approved for movement: Ena's braids 3 and 3", rigIs("buns_braids", undefined, "side_l 3, side_r 3"), kinds("buns_braids"));
+check("the cast as approved for movement: Tobb's tail on 4 bones", rigIs("top_knot_tail", undefined, "back_l 4"), kinds("top_knot_tail"));
 check("short hair hangs nowhere: no bones for the rough crop or the low knot; the short mop's back edge at most one bone a side", by("rough_crop").R.bones.length === 0 && by("low_knot").R.bones.length === 0 && by("short_mop").R.chains.every(c => c.n === 1), kinds("short_mop"));
-check("two braids: one chain each side, the same bones each", rigIs("two_braids", undefined, "braid_l 4, braid_r 4"), kinds("two_braids"));
-check("the long back braid: one chain of 4 bones", rigIs("back_braid", undefined, "braid_back 4"), kinds("back_braid"));
-check("the tail at the nape: a chain of 4 bones", rigIs("nape_tail", undefined, "tail_back 4"), kinds("nape_tail"));
+check("two braids: one chain each side, the same bones each", rigIs("two_braids", undefined, "side_l 3, side_r 3"), kinds("two_braids"));
+check("the long back braid: one chain of 4 bones", rigIs("back_braid", undefined, "back_l 4"), kinds("back_braid"));
+check("the tail at the nape: a chain of 4 bones", rigIs("nape_tail", undefined, "back_l 4"), kinds("nape_tail"));
 check("a long beard alone: one chain of 3", rigIs("rough_crop", "long_full", "beard 3"), kinds("rough_crop", "long_full"));
-check("many small braids: each side's braids their own chains, within the 16", by("small_braids").R.chains.length >= 4 && ["l", "r"].every(sd => by("small_braids").R.chains.some(c => c.side === sd)), kinds("small_braids"));
+check("many small braids: each side's braids their own chains, within the slots", by("small_braids").R.chains.length >= 3 && ["l", "r"].every(sd => by("small_braids").R.chains.some(c => c.side === sd)), kinds("small_braids"));
 // the back's halves share the locks down the middle (so the back never splits)
 const shared = id => { const R = by(id).R, l = R.chains.find(c => c.name === "hair_back_l"), r = R.chains.find(c => c.name === "hair_back_r"); return l && r ? l.members.filter(m => r.members.includes(m)).length : 0; };
 check("the back's left and right halves share the locks down its middle", ["thinning_locks", "long_side_braid", "pushed_back"].every(id => shared(id) >= 2), ["thinning_locks", "long_side_braid", "pushed_back"].map(id => shared(id)).join(", ") + " shared");
@@ -88,18 +99,23 @@ let above = [], under = [0, 0], split = [], jump = 0, sums = 0, strayed = [], ow
 for (const x of runs) {
   const L = linesOf(x.r.H), s = x.r.H.scale, chainOf = [], sortOf = []; x.R.chains.forEach(c => c.bones.forEach(() => { chainOf.push(c.name); sortOf.push(c.sort); }));
   const hasFall = x.R.chains.some(c => c.sort === "fall");
+  const pieceSort = new Map(); x.R.chains.forEach(c => c.pieces.forEach(p => pieceSort.set(p.ri, p.sort)));
   x.parts.forEach(([nm, V, F], i) => {
     const { J, W } = x.R.weights[i], n = V.length / 3;
+    const up = Int32Array.from({ length: n }, (_, k) => k), find = k => { while (up[k] !== k) { up[k] = up[up[k]]; k = up[k]; } return k; };
+    for (let t = 0; t < F.length; t += 3) { const r0 = find(F[t]); up[find(F[t + 1])] = r0; up[find(F[t + 2])] = r0; }
+    // a piece made from a hanging strand hangs as that strand does (a braid in the side slot with the side locks still
+    // hangs from its tie); any other piece as its chain
+    const own = x.parts[i][3].R;
     for (let v = 0; v < n; v++) {
       const p = [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]], sw = W[v * 4] + W[v * 4 + 1] + W[v * 4 + 2] + W[v * 4 + 3];
       if (Math.abs(sw - 1) > 1e-5) sums++;
-      const on = { fall: 0, beard: 0, braid: 0, tail: 0 }; for (let c = 0; c < 4; c++) if (J[v * 4 + c] >= 2) on[sortOf[J[v * 4 + c] - 2]] += W[v * 4 + c];
+      const ps = pieceSort.get(own[find(v)]);
+      const on = { fall: 0, beard: 0, braid: 0, tail: 0 }; for (let c = 0; c < 4; c++) if (J[v * 4 + c] >= 2) on[ps || sortOf[J[v * 4 + c] - 2]] += W[v * 4 + c];
       for (const sort of ["fall", "beard"]) if (on[sort] >= 0.05 && p[2] > L[sort](p) + 0.01 * s) above.push(x.name + " " + nm + " (" + sort + " " + on[sort].toFixed(2) + ", " + ((p[2] - L[sort](p)) / s * 1000).toFixed(0) + " mm up, x " + ((p[0] - x.r.H.C[0]) / s * 1000).toFixed(0) + ")");
       if (hasFall && !/beard/.test(nm) && on.braid + on.tail === 0 && p[2] < L.fall(p) - 0.06 * s) { under[1]++; if (on.fall > 0) under[0]++; }
     }
     // whole pieces: every point of one connected piece on the head or one chain
-    const up = Int32Array.from({ length: n }, (_, k) => k), find = k => { while (up[k] !== k) { up[k] = up[up[k]]; k = up[k]; } return k; };
-    for (let t = 0; t < F.length; t += 3) { const r0 = find(F[t]); up[find(F[t + 1])] = r0; up[find(F[t + 2])] = r0; }
     const ch = new Map(); for (let v = 0; v < n; v++) for (let c = 0; c < 4; c++) if (W[v * 4 + c] > 0 && J[v * 4 + c] >= 2) { const r0 = find(v); if (!ch.has(r0)) ch.set(r0, new Set()); ch.get(r0).add(chainOf[J[v * 4 + c] - 2]); }
     // (the back's two halves share the locks down its middle: that pair counts as one)
     for (const st of ch.values()) if (st.size > 1 && !(st.size === 2 && st.has("hair_back_l") && st.has("hair_back_r"))) split.push(x.name + " " + nm);
@@ -182,6 +198,36 @@ check("the hair-only file: the same hair and hair bones, on a bone named head wh
 const twice = EX.figureFile(one.fig, one.rep, one.res, PNG).bytes;
 check("the same figure and hair give the same file, byte for byte", Buffer.compare(Buffer.from(twice), Buffer.from(one.f.bytes)) === 0);
 check("each file written in under 3 s", made.every(m => m.ms < 3000), made.map(m => (m.ms / 1000).toFixed(1) + " s").join(", "));
+// the swing hand-off (version 2, the suite's shared form): in both files' extras, the shared importer's check passes it,
+// its chains are the file's own hair bones, its capsules ride the figure's bones, its springs are the approved ones and
+// each bone's rest place in the head bone's frame is where the file puts that bone
+const { checkHandoff } = require("./handoff_check.js"), SW = require("../hair/spring.js");
+const hung = made.filter(m => m.f.chains.length), swingBad = [];
+for (const m of hung) {
+  for (const [g, which] of [[m.out, "figure"], [m.hair, "hair-only"]]) {
+    const h = g.json.extras && g.json.extras.swing, w = m.name + " (" + which + ")";
+    if (!h) { swingBad.push(w + ": none"); continue; }
+    const bad = checkHandoff(h); if (bad.length) swingBad.push(w + ": " + bad.slice(0, 3).join(", "));
+    const names = new Set(g.json.nodes.map(nd => nd.name));
+    if (JSON.stringify(h.chains.map(c => c.name)) !== JSON.stringify(m.f.chains)) swingBad.push(w + ": chains " + h.chains.map(c => c.name));
+    h.chains.forEach(c => c.bones.forEach(b => { if (!names.has(b)) swingBad.push(w + ": no bone " + b); }));
+    if (which === "figure") h.capsules.forEach(c => { if (!names.has(c.from) || !names.has(c.to)) swingBad.push(w + ": capsule " + c.name); });
+  }
+}
+check("the swing hand-off in both files: the shared importer check passes it; its chains are the file's own hair bones, its capsules on the figure's bones", hung.length >= 3 && !swingBad.length && !made[2].out.json.extras.swing, swingBad.slice(0, 4).join("; ") || hung.length + " figures, " + hung.reduce((a, m) => a + m.out.json.extras.swing.chains.length, 0) + " chains");
+const springBad = [];
+for (const m of hung) for (const c of m.out.json.extras.swing.chains) {
+  const want = c.sort === "beard" ? SW.BEARD : c.sort === "tail" ? SW.TAIL : c.sort === "braid" ? SW.BRAID : /side/.test(c.name) ? SW.SIDE : SW.FALL;
+  if (Math.abs(c.stiffness - want[0]) > 1e-4 || Math.abs(c.gravity - want[1]) > 1e-4 || Math.abs(c.damping - want[2]) > 1e-4 || c.group !== (c.sort === "beard" ? "beard" : "hair")) springBad.push(m.name + " " + c.name);
+}
+check("each hand-off chain carries its approved spring (stiffness, pull to hang, damping) and its group (hair or beard)", !springBad.length, springBad.slice(0, 4).join("; "));
+let restOff = 0;
+for (const m of hung) {
+  const g = m.out, { world } = G.nodeWorlds(g.json), B = SW.bodyOf(m.rep), hw = B.W[B.byName.get("head")], R0i = SW.m4inv(SW.m4of(SW.quatOf(hw), [hw[12], hw[13], hw[14]]));
+  const at = nm => { const i = g.json.nodes.findIndex(nd => nd.name === nm), W = world[i]; return SW.m4pt(R0i, SW.m4pt(B.Fi, [W[12], W[13], W[14]])); };
+  for (const c of g.json.extras.swing.chains) c.bones.forEach((b, k) => { restOff = Math.max(restOff, Math.hypot(...at(b).map((v, q) => v - c.rest[k][q]))); });
+}
+check("each hand-off bone's rest place, in the head bone's own frame, is where the file puts that bone (within 0.1 mm)", restOff < 1e-4, (restOff * 1000).toFixed(3) + " mm");
 
 // ---------- 3. Blender: open, pose, write back ----------
 function blender() {
