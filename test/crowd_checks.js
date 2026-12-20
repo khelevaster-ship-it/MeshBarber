@@ -11,6 +11,9 @@ const BREAKS = {
   crowdshade: "the cards made solid in their own colour, not the strand picture's shade (crowd hair paler than the cast's)",
   decflip: "thinning lets triangles turn over",
   decopen: "thinning lets the outline of a clump move (open edges not held)",
+  decstray: "thinning may take the surface away from the cast hair (a curved card or a fall straightens into a flat panel)",
+  edgefalls: "every solid's edge laid onto the hairline, the falls' too (a fall's free edge pulled up into a panel)",
+  dropfirst: "cards over the budget dropped from the first made on (one side of the head bare, the other full)",
   crowdshare: "the solids given only their share of the budget by triangle count (buns and clumps crushed to make room for cards)",
 };
 module.exports = { BREAKS };
@@ -83,7 +86,7 @@ for (const x of runs) x.c.parts.forEach((p, i) => {
   if (!/solid/.test(p[0])) return;
   const k = x.parts.findIndex(q => q[0] === x.c.from[i]), [, V0, F0] = x.parts[k], e0 = CR.edgePoints(F0, V0.length / 3), e1 = CR.edgePoints(F, n), E = [];
   for (let t = 0; t < F.length; t += 3) for (let q = 0; q < 3; q++) { const a = F[t + q], b = F[t + (q + 1) % 3], key = a < b ? a * n + b : b * n + a; if (cnt.get(key) === 1) E.push([a, b]); }
-  const smooth = CR.smoothEdge(x.r.H, V0, F0, x.r.style.recipe.hairline.kind, x.r.style.recipe.hairline); // (the hairline's edge moves on purpose: measured from where it was laid)
+  const smooth = /solid_crown/.test(x.c.from[i]) ? CR.smoothEdge(x.r.H, V0, F0, x.r.style.recipe.hairline.kind, x.r.style.recipe.hairline) : V0; // (the top's hairline edge moves on purpose: measured from where it was laid)
   for (let v = 0; v < V0.length / 3; v++) {
     if (!e0[v]) continue; const P = [smooth[v * 3], smooth[v * 3 + 1], smooth[v * 3 + 2]]; let best = Infinity;
     for (const [a, b] of E) { const A = [V[a * 3], V[a * 3 + 1], V[a * 3 + 2]], B = [V[b * 3], V[b * 3 + 1], V[b * 3 + 2]], d = B.map((z, q) => z - A[q]), L = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], s = L > 0 ? Math.max(0, Math.min(1, ((P[0] - A[0]) * d[0] + (P[1] - A[1]) * d[1] + (P[2] - A[2]) * d[2]) / L)) : 0; best = Math.min(best, Math.hypot(...[0, 1, 2].map(q => P[q] - A[q] - s * d[q]))); }
@@ -92,6 +95,34 @@ for (const x of runs) x.c.parts.forEach((p, i) => {
 });
 check("thinning turns over under 1% of the solids' triangles (facing against the points' own normals; the cast hair has " + (flips0 / total0 * 100).toFixed(1) + "%) and pinches no edge", flips / total < 0.01 && pinch === 0, flips + " of " + total + " vs the cast's " + flips0 + " of " + total0 + ", " + pinch + " pinched");
 check("thinning keeps each clump's outline in place (every open-edge point within 8 mm of the thinned outline, at 3,000 triangles)", drift < 0.008, (drift * 1000).toFixed(1) + " mm (" + driftAt + ")");
+
+// no panels: every crowd triangle (its middle and its sides' middles) lies within the thinning's stray of the cast part
+// it came from (the top's solid measured from where its hairline edge was laid), and each card part keeps its cards
+// spread (dropped cards in runs no longer than an even spread needs, plus one)
+{
+  const D = require("../hair/decimate.js"); let worst = 0, at = "", spread = 0, spreadAt = "";
+  for (const x of runs) x.c.parts.forEach((p, i) => {
+    const k = x.parts.findIndex(q => q[0] === x.c.from[i]), [nm0, V00, F0] = x.parts[k], hl = x.r.style.recipe.hairline;
+    const V0 = /solid_crown/.test(nm0) && !/beard/.test(nm0) ? CR.smoothEdge(x.r.H, V00, F0, hl.kind, hl) : V00, cell = 0.01, grid = new Map(), P = (A, v) => [A[v * 3], A[v * 3 + 1], A[v * 3 + 2]];
+    for (let t = 0; t < F0.length; t += 3) { const T = [P(V0, F0[t]), P(V0, F0[t + 1]), P(V0, F0[t + 2])], lo = [0, 1, 2].map(c => Math.floor((Math.min(T[0][c], T[1][c], T[2][c]) - 0.006) / cell)), hi = [0, 1, 2].map(c => Math.floor((Math.max(T[0][c], T[1][c], T[2][c]) + 0.006) / cell));
+      for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let c = lo[2]; c <= hi[2]; c++) { const key = a + "," + b + "," + c; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(T); } }
+    const [, V, F] = p;
+    for (let t = 0; t < F.length; t += 3) { const q = [P(V, F[t]), P(V, F[t + 1]), P(V, F[t + 2])];
+      for (const pt of [[0, 1, 2].map(c => (q[0][c] + q[1][c] + q[2][c]) / 3), ...[0, 1, 2].map(j => [0, 1, 2].map(c => (q[j][c] + q[(j + 1) % 3][c]) / 2))]) {
+        let best = 0.006; for (const T of grid.get(pt.map(c => Math.floor(c / cell)).join(",")) || []) best = Math.min(best, D.distTri(pt, T[0], T[1], T[2]));
+        if (best / x.r.H.scale > worst) { worst = best / x.r.H.scale; at = x.name + ": " + p[0]; } } }
+    if (/_cards$/.test(p[0])) { // cards by the cast's own order (each card a separate piece)
+      const n = V00.length / 3, par = Int32Array.from({ length: n }, (_, j) => j), f = z => { while (par[z] !== z) z = par[z] = par[par[z]]; return z; };
+      for (let t = 0; t < F0.length; t += 3) { par[f(F0[t])] = f(F0[t + 1]); par[f(F0[t + 1])] = f(F0[t + 2]); }
+      const lo = new Map(); for (let j = 0; j < n; j++) { const r = f(j); if (!lo.has(r)) lo.set(r, j); } const cards = [...lo.keys()].sort((a, b) => lo.get(a) - lo.get(b)), kept = new Set(Array.from(x.c.keep[i], v => f(v))), half = Math.floor(cards.length / 2);
+      // dropped cards come in short runs: no run longer than the even spread needs, plus one
+      const bits = cards.map(r => kept.has(r)), nk = bits.filter(Boolean).length, nd = bits.length - nk; if (!nd) return;
+      let run = 0, most = 0; for (const b of bits) { run = b ? 0 : run + 1; most = Math.max(most, run); } const d = most - (Math.ceil(nd / Math.max(1, nk)) + 1);
+      if (d > spread) { spread = d; spreadAt = x.name + ": " + p[0]; }
+    }
+  });
+  check("no panels: every crowd triangle lies on the cast hair it replaces (within " + CR.STRAY * 1000 + " mm), and the cards kept are spread through each part", worst <= CR.STRAY * 1.01 && spread <= 0, (worst * 1000).toFixed(1) + " mm (" + at + "); longest run of dropped cards over an even spread by " + spread + (spreadAt ? " (" + spreadAt + ")" : ""));
+}
 
 // the crowd file: the hair alone on the head bone and the same hair bones, the swing hand-off, nothing cut out, at rest
 // exactly where it was made

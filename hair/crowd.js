@@ -16,6 +16,8 @@
   // a card made solid takes the strand picture's average shade where it is drawn (its texels kept by the cut-out,
   // in linear light; test/crowd_checks.js measures it from the picture), so the crowd hair is as dark as the cast's
   const CARD_SHADE = 0.574, CROWD_SOLID = 0.6;
+  // how far thinning may take the surface from the cast hair's (m, at the cast's scale)
+  const STRAY = 0.004;
   const isBeard = nm => /beard/.test(nm);
 
   // the open edge's points of a mesh
@@ -54,15 +56,20 @@
       const of = solid => pick.filter(([p]) => (isBeard(p[0]) ? "beard" : "hair") === sort && /solid/.test(p[0]) === solid);
       const tri = g => g.reduce((acc, [p]) => acc + p[2].length / 3, 0), B = CROWD[sort], S = tri(of(true)), C = tri(of(false));
       const tc = BRK === "crowdshare" ? Math.min(C, Math.round(B * C / Math.max(1, S + C))) : Math.min(C, Math.max(B - S, Math.round(B * (1 - CROWD_SOLID)))), ts = Math.min(S, B - tc);
-      for (const [group, target] of [[of(true), ts], [of(false), tc]]) thin(group, BRK === "crowdbudget" ? Infinity : target, sort);
+      // (the solids may stop short of their share where thinning further would stray: the cards get what they leave)
+      const got = thin(of(true), BRK === "crowdbudget" ? Infinity : ts, sort, false);
+      thin(of(false), BRK === "crowdbudget" ? Infinity : B - got, sort, true);
     }
-    function thin(group, target, sort) {
-      if (!group.length) return;
-      const Vs = group.map(([[nm, V, F]]) => (sort === "hair" && /solid/.test(nm) ? smoothEdge(H, V, F, kind, adj) : Float64Array.from(V)));
+    function thin(group, target, sort, cards) {
+      if (!group.length) return 0;
+      // only the top's solid has an edge along the hairline (a fall's edge hangs free: laid onto the hairline it would
+      // be pulled up into a panel)
+      const Vs = group.map(([[nm, V, F]]) => (sort === "hair" && (/solid_crown/.test(nm) || (BRK === "edgefalls" && /solid/.test(nm))) ? smoothEdge(H, V, F, kind, adj) : Float64Array.from(V)));
       const base = []; let nv = 0, nf = 0; for (const [[, V, F]] of group) { base.push(nv); nv += V.length / 3; nf += F.length / 3; }
       const VA = new Float64Array(nv * 3), NA = new Float64Array(nv * 3), FA = new Int32Array(nf * 3); let fo = 0;
       group.forEach(([[, , F, e]], g) => { VA.set(Vs[g], base[g] * 3); NA.set(e.N, base[g] * 3); for (let t = 0; t < F.length; t++) FA[fo++] = F[t] + base[g]; });
-      const d = nf > target ? D.decimate(VA, FA, target, NA) : { keep: Int32Array.from({ length: nv }, (_, i) => i), F: FA };
+      const d = nf > target ? D.decimate(VA, FA, target, NA, STRAY * H.scale) : { keep: Int32Array.from({ length: nv }, (_, i) => i), F: FA };
+      if (cards && d.F.length / 3 > target) dropCards(d, target);
       group.forEach(([[nm, V, , e], w], g) => {
         const lo = base[g], hi = lo + V.length / 3, at = new Map(), ks = [];
         for (let i = 0; i < d.keep.length; i++) { const v = d.keep[i]; if (v >= lo && v < hi) { at.set(i, ks.length); ks.push(v - lo); } }
@@ -73,11 +80,28 @@
         out.parts.push([nm.replace(/^hair_(solid|cards)_(.*)$/, "hair_crowd_$2_$1"), take(Vs[g], keep, 3), Fp, e2]);
         out.weights.push({ J: take(w.J, keep, 4), W: take(w.W, keep, 4) }); out.keep.push(keep); out.from.push(nm);
       });
+      return d.F.length / 3;
+    }
+    // where the cards still need fewer triangles than thinning can give without straying, whole cards go, spread
+    // evenly through the cards in the order they were made (each card kept keeps its full shape)
+    function dropCards(d, target) {
+      const F = d.F, nk = d.keep.length, p = Int32Array.from({ length: nk }, (_, i) => i), f = x => { while (p[x] !== x) x = p[x] = p[p[x]]; return x; };
+      for (let t = 0; t < F.length; t += 3) { p[f(F[t])] = f(F[t + 1]); p[f(F[t + 1])] = f(F[t + 2]); }
+      const size = new Map(), first = new Map(); for (let t = 0; t < F.length; t += 3) { const r = f(F[t]); size.set(r, (size.get(r) || 0) + 1); for (let k = 0; k < 3; k++) first.set(r, Math.min(first.has(r) ? first.get(r) : Infinity, d.keep[F[t + k]])); }
+      const cards = [...size.keys()].sort((x, y) => first.get(x) - first.get(y)), total = F.length / 3, N = cards.length; let gone = new Set();
+      // the fewest cards that bring it within target, at evenly spaced places in the order (or, broken, the first ones)
+      for (let k = 1; k <= N; k++) {
+        gone = new Set(); for (let j = 0; j < k; j++) gone.add(cards[BRK === "dropfirst" ? j : Math.floor((j + 0.5) * N / k)]);
+        let left = total; for (const r of gone) left -= size.get(r); if (left <= target) break;
+      }
+      const used = new Int32Array(nk).fill(-1), keep = [], out = [];
+      for (let t = 0; t < F.length; t += 3) { if (gone.has(f(F[t]))) continue; for (let k = 0; k < 3; k++) { const v = F[t + k]; if (used[v] < 0) { used[v] = keep.length; keep.push(d.keep[v]); } out.push(used[v]); } }
+      d.keep = Int32Array.from(keep); d.F = Int32Array.from(out);
     }
     return out;
   }
 
-  const api = { CROWD, CARD_SHADE, crowd, smoothEdge, edgePoints };
+  const api = { CROWD, CARD_SHADE, STRAY, crowd, smoothEdge, edgePoints };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberCrowd = api;
 })(typeof window !== "undefined" ? window : null);

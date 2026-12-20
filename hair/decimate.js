@@ -1,8 +1,10 @@
 // Fewer triangles for the same shape (the crowd level, plan section "Levels of detail"): quadric edge collapse, each
 // collapse moving one point onto its neighbour (never a new point), so every kept point keeps its own weights, colour and
 // normal exactly. Open edges are held (a heavy plane along each), no triangle may turn over or fold, and no collapse may
-// pinch the surface (two sides meeting in more than the two shared corners).
-//   decimate(V, F, target, N) -> { keep: Int32Array of kept points (old numbers, in order), F: triangles on the kept points }
+// pinch the surface (two sides meeting in more than the two shared corners). With stray, no point taken away (nor any
+// it took with it) may end up further than stray from the triangles that replace it, so a curved card or a fall
+// never straightens into a flat panel cutting across where the hair was; then target may not be reached.
+//   decimate(V, F, target, N, stray) -> { keep: Int32Array of kept points (old numbers, in order), F: triangles on the kept points }
 "use strict";
 (function decimateSource(root) {
   const NODE = typeof module !== "undefined" && module.exports;
@@ -18,8 +20,19 @@
     return Q[o] * x * x + 2 * Q[o + 1] * x * y + 2 * Q[o + 2] * x * z + 2 * Q[o + 3] * x + Q[o + 4] * y * y + 2 * Q[o + 5] * y * z + 2 * Q[o + 6] * y + Q[o + 7] * z * z + 2 * Q[o + 8] * z + Q[o + 9];
   }
 
+  function distTri(p, a, b, c) {
+    const sub = (u, v) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]], dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], at = (o, u, t) => [o[0] + u[0] * t, o[1] + u[1] * t, o[2] + u[2] * t], len = u => Math.hypot(u[0], u[1], u[2]);
+    const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a), d1 = dot(ab, ap), d2 = dot(ac, ap); if (d1 <= 0 && d2 <= 0) return len(ap);
+    const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp); if (d3 >= 0 && d4 <= d3) return len(bp);
+    const vc = d1 * d4 - d3 * d2; if (vc <= 0 && d1 >= 0 && d3 <= 0) return len(sub(p, at(a, ab, d1 / (d1 - d3))));
+    const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp); if (d6 >= 0 && d5 <= d6) return len(cp);
+    const vb = d5 * d2 - d1 * d6; if (vb <= 0 && d2 >= 0 && d6 <= 0) return len(sub(p, at(a, ac, d2 / (d2 - d6))));
+    const va = d3 * d6 - d5 * d4; if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return len(sub(p, at(b, sub(c, b), (d4 - d3) / (d4 - d3 + d5 - d6))));
+    const den = 1 / (va + vb + vc); return len(sub(p, [a[0] + ab[0] * vb * den + ac[0] * vc * den, a[1] + ab[1] * vb * den + ac[1] * vc * den, a[2] + ab[2] * vb * den + ac[2] * vc * den]));
+  }
+
   // N (optional): the points' own normals; then no kept triangle may face against them either
-  function decimate(V, F, target, N) {
+  function decimate(V, F, target, N, stray) {
     const n = V.length / 3, m = F.length / 3, P = i => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]];
     const tri = Int32Array.from(F), alive = new Uint8Array(m).fill(1), vf = Array.from({ length: n }, () => new Set());
     for (let t = 0; t < m; t++) for (let k = 0; k < 3; k++) vf[tri[t * 3 + k]].add(t);
@@ -37,6 +50,7 @@
       addQ(Q, a * 10, q, w); addQ(Q, b * 10, q, w);
     }
     const pos = Float64Array.from(V), stamp = new Int32Array(n), gone = new Uint8Array(n);
+    const guard = stray > 0 && BRK !== "decstray", took = guard ? Array.from({ length: n }, (_, i) => [i]) : null, vf0 = guard ? vf.map(x => [...x]) : null;
     // a heap of [cost, from, to, stamp of from, stamp of to]
     const H = []; const less = (i, j) => H[i][0] < H[j][0];
     const push = x => { H.push(x); let i = H.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (!less(i, p)) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
@@ -62,6 +76,17 @@
         if (N && BRK !== "decflip") { const nn = [0, 1, 2].map(k => N[b * 3 + k] + i.reduce((acc, v) => acc + (v === a ? 0 : N[v * 3 + k]), 0)); const was = [0, 1, 2].map(k => i.reduce((acc, v) => acc + N[v * 3 + k], 0));
           if ((p1[0] * nn[0] + p1[1] * nn[1] + p1[2] * nn[2] < 0) !== (p0[0] * was[0] + p0[1] * was[1] + p0[2] * was[2] < 0)) return false; }
       }
+      if (guard) { // every point a and b stand for stays within stray of b's triangles after the move
+        const tris = []; for (const t of vf[a]) if (!vf[b].has(t)) tris.push([tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]].map(v => (v === a ? b : v)));
+        for (const t of vf[b]) if (!vf[a].has(t)) tris.push([tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]]);
+        const T = tris.map(i => i.map(v => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]));
+        const all = took[a].concat(took[b]);
+        for (const v of all) { const p = P(v); let best = Infinity; for (const q of T) { best = Math.min(best, distTri(p, q[0], q[1], q[2])); if (best <= stray) break; } if (best > stray) return false; }
+        // and the other way: each new triangle (its middle and its sides' middles) stays on the cast surface it replaces
+        const O = []; for (const v of all) for (const t of vf0[v]) O.push([P(F[t * 3]), P(F[t * 3 + 1]), P(F[t * 3 + 2])]);
+        for (const q of T) for (const p of [[(q[0][0] + q[1][0] + q[2][0]) / 3, (q[0][1] + q[1][1] + q[2][1]) / 3, (q[0][2] + q[1][2] + q[2][2]) / 3], ...[0, 1, 2].map(k => [0, 1, 2].map(c => (q[k][c] + q[(k + 1) % 3][c]) / 2))]) {
+          let best = Infinity; for (const o of O) { best = Math.min(best, distTri(p, o[0], o[1], o[2])); if (best <= stray) break; } if (best > stray) return false; }
+      }
       return true;
     };
     while (faces > target && H.length) {
@@ -71,7 +96,7 @@
         if (vf[b].has(t)) { alive[t] = 0; faces--; for (let k = 0; k < 3; k++) vf[tri[t * 3 + k]].delete(t); continue; }
         for (let k = 0; k < 3; k++) if (tri[t * 3 + k] === a) tri[t * 3 + k] = b; vf[b].add(t);
       }
-      vf[a].clear(); gone[a] = 1; for (let k = 0; k < 10; k++) Q[b * 10 + k] += Q[a * 10 + k];
+      vf[a].clear(); gone[a] = 1; if (guard) { for (const v of took[a]) took[b].push(v); took[a] = null; } for (let k = 0; k < 10; k++) Q[b * 10 + k] += Q[a * 10 + k];
       stamp[b]++; for (const v of nbrs(b)) { stamp[v]++; }
       for (const v of nbrs(b)) { offer(b, v); offer(v, b); for (const w of nbrs(v)) if (w !== b) { offer(v, w); } }
     }
@@ -80,7 +105,7 @@
     return { keep: Int32Array.from(keep), F: Int32Array.from(out) };
   }
 
-  const api = { decimate };
+  const api = { decimate, distTri };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberDecimate = api;
 })(typeof window !== "undefined" ? window : null);

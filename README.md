@@ -70,8 +70,9 @@ Now (stages 1 and 2):
 - **Crowd version** (the hair plan's level 0, for villagers seen from a few metres): the same hair with nothing cut
   out (cut-out strand cards shimmer under a painted look): the solid clumps, and the strand cards made solid ribbons in
   the strand picture's average shade, thinned to at most 3,000 triangles of hair and 800 of beard (the clumps keep up
-  to 60% of that). The same hair bones and the same weights (every kept point is one of the hair's own), the top's edge
-  laid along the hairline. **Crowd version** in the Export card saves it (with its swing hand-off); **Show the crowd
+  to 60% of that). Thinning never takes the surface more than 4 mm off the full hair (so a curved card never
+  straightens into a flat panel); where that leaves too many triangles, whole cards go, evenly spread. The same hair
+  bones and the same weights (every kept point is one of the hair's own), the top's edge laid along the hairline. **Crowd version** in the Export card saves it (with its swing hand-off); **Show the crowd
   version** shows it on the figure.
 
 - **Your own style**: change any style's length (10 cm shorter to 15 cm longer), volume (70 to 140%) and colour
