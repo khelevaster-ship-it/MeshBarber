@@ -122,24 +122,64 @@
   }
   const ibmOf = W => Float32Array.from(G.invert(W));
 
+  // the body's own hair slots (MeshTailor's bodies since its PR 39 carry the shared skeleton's 18 as bare bones resting at
+  // the head: hair_root under the head bone, each slot chain under it): name -> node, in order from hair_root down;
+  // null for a body without them
+  function slotsOf(json, hn) {
+    const root = (json.nodes[hn].children || []).find(c => json.nodes[c].name === "hair_root");
+    if (root === undefined || BRK === "noslotreuse") return null; // break: new hair bones added beside the body's own slots
+    const out = new Map(), walk = i => { out.set(json.nodes[i].name, i); for (const c of json.nodes[i].children || []) if (/^hair_/.test(json.nodes[c].name || "") && json.nodes[c].mesh === undefined) walk(c); };
+    walk(root); return out;
+  }
+  // the hair's bones put on the body's own slot nodes: each slot the hair uses moved to its bone's place; a slot it doesn't
+  // use but that hangs below one it moved (a chain's spare end) kept where it was; every other slot left as it is.
+  // Returns the slot node for each rig bone, in the rig's order.
+  function placeSlots(json, sk, slots, hn, hw) {
+    const bones = sk.rig.bones, idx = bones.map(b => slots.get(b.name)), lost = bones.filter((b, k) => idx[k] === undefined).map(b => b.name);
+    if (lost.length) throw new Error("This body's hair slots are not the shared skeleton's: " + lost.join(", ") + " missing. Make the body again in MeshTailor.");
+    const { world } = G.nodeWorlds(json), want = new Map(idx.map((ni, k) => [ni, sk.worlds[k]])), now = new Map(), moved = new Set();
+    for (const ni of slots.values()) {
+      const pi = (json.nodes.findIndex(nd => (nd.children || []).includes(ni))), pw = pi === hn ? hw : now.get(pi);
+      const W = want.has(ni) ? want.get(ni) : world[ni]; now.set(ni, W);
+      if (!want.has(ni) && !moved.has(pi)) continue; // nothing above it moved: left exactly as it is
+      if (!want.has(ni) && BRK === "slotdrift") continue; // break: a chain's spare end left to ride with the bone above it
+      const n = json.nodes[ni], L = G.mul(G.invert(pw), W); delete n.matrix; delete n.translation; delete n.rotation; delete n.scale;
+      Object.assign(n, G.trsOf(L)); if (BRK === "bonematrix") { delete n.translation; delete n.rotation; delete n.scale; n.matrix = Array.from(L); }
+      moved.add(ni);
+    }
+    return { idx, moved };
+  }
+
   // the figure file with the hair. fig: parsed (G.parse) figure; report: head_core.readFigure's answer; res: the made
   // hair; png: the strand picture's PNG bytes
   function figureFile(fig, report, res, png) {
     const json = JSON.parse(JSON.stringify(fig.json)), { world } = G.nodeWorlds(fig.json), hn = report.skel.nodes[report.headBone], hw = world[hn];
     const bodySkin = fig.json.skins[report.body.skin], sk = skinned(res, report.head, hw);
-    const A = appender(json, fig.bin);
-    const bones = addBones(json, sk, hn, hw), joints = bodySkin.joints.concat(bones);
-    const ibm = new Float32Array(joints.length * 16), old = fig.accessor(bodySkin.inverseBindMatrices);
-    ibm.set(Float32Array.from(old)); sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (bodySkin.joints.length + k) * 16));
-    const headJ = bodySkin.joints.indexOf(hn);
-    for (const p of sk.parts) { p.Jf = new Uint16Array(p.J.length); for (let i = 0; i < p.J.length; i++) p.Jf[i] = p.W[i] > 0 || i % 4 === 0 ? (p.J[i] === 0 ? headJ : bodySkin.joints.length + p.J[i] - 1) : 0; }
+    const A = appender(json, fig.bin), slots = sk.rig.bones.length ? slotsOf(json, hn) : null;
+    let bones, joints, ibm;
+    if (slots) {
+      // the body's own slots: moved in place; every skin that lists a moved slot gets that row of its bind matrices
+      // made new (the inverse of the slot's new place) so every importer finds one rest for it; nothing else changes
+      const pl = placeSlots(json, sk, slots, hn, hw), W2 = G.nodeWorlds(json).world, rowsOf = (s, old) => {
+        const m = Float32Array.from(old); if (BRK !== "slotbind") s.joints.forEach((j, r) => { if (pl.moved.has(j)) m.set(ibmOf(W2[j]), r * 16); }); return m; };
+      json.skins.forEach((s, i) => { if (!s.joints.some(j => pl.moved.has(j))) return; s.inverseBindMatrices = A.acc(rowsOf(s, fig.accessor(fig.json.skins[i].inverseBindMatrices)), "MAT4", 5126); });
+      bones = pl.idx; const extra = bones.filter(b => !bodySkin.joints.includes(b)); joints = bodySkin.joints.concat(extra);
+      ibm = new Float32Array(joints.length * 16); ibm.set(rowsOf(bodySkin, fig.accessor(bodySkin.inverseBindMatrices)));
+      extra.forEach((b, k) => ibm.set(ibmOf(W2[b]), (bodySkin.joints.length + k) * 16));
+    } else {
+      bones = addBones(json, sk, hn, hw); joints = bodySkin.joints.concat(bones);
+      ibm = new Float32Array(joints.length * 16); ibm.set(Float32Array.from(fig.accessor(bodySkin.inverseBindMatrices)));
+      sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (bodySkin.joints.length + k) * 16));
+    }
+    const headJ = bodySkin.joints.indexOf(hn), jOf = bones.map(b => joints.indexOf(b));
+    for (const p of sk.parts) { p.Jf = new Uint16Array(p.J.length); for (let i = 0; i < p.J.length; i++) p.Jf[i] = p.W[i] > 0 || i % 4 === 0 ? (p.J[i] === 0 ? headJ : jOf[p.J[i] - 1]) : 0; }
     if (bodySkin.skeleton !== undefined) json._skeleton = bodySkin.skeleton;
     const nodes = addHair(json, A, sk, res.colour, png, joints, ibm);
     const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat(nodes);
     const swing = swingOf(report, res, sk);
     json.extras = Object.assign({}, json.extras || {}, { meshbarber: extrasOf(res, sk) }, swing ? { swing } : {});
     if (BRK === "bodytouch") json.accessors[0].count = Math.max(1, json.accessors[0].count - 1); // break: an old accessor rewritten
-    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length, swing };
+    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length, swing, slots: !!slots };
   }
 
   // the hair alone, on a "head" bone where the figure's is (headWorld: its world matrix; from the figure's file)

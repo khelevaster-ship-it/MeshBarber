@@ -31,6 +31,9 @@ const BREAKS = {
   noswingout: "no swing hand-off in the files (the game would have to guess each chain's spring)",
   nowindshare: "a hand-off the shared importer check refuses (a chain's wind share out of range)",
   restframe: "the hand-off's rest places in the figure's frame, not the head bone's own",
+  noslotreuse: "on a body that carries the hair slots, new hair bones added beside them (two of each name)",
+  slotbind: "a moved slot's bind rows left at the head (the skins disagree with where the slot is)",
+  slotdrift: "a chain's spare slot left to ride with the slot above it, not kept at the head",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -139,26 +142,52 @@ const again = RIG.rig(by("thinning_locks", "long_full").r, by("thinning_locks", 
 check("the same hair gives the same bones and weights", JSON.stringify(again.bones) === JSON.stringify(by("thinning_locks", "long_full").R.bones) && again.weights.every((w, i) => Buffer.compare(Buffer.from(w.W.buffer), Buffer.from(by("thinning_locks", "long_full").R.weights[i].W.buffer)) === 0));
 
 // ---------- 2. the files, on real figures ----------
-const FIGS = [["tobb_dressed.glb", "man", "thinning_locks", "long_full"], ["tobb_dressed.glb", "man", "back_braid"], ["tobb_dressed.glb", "man", "rough_crop"], ["boy_dressed.glb", "boy", "top_knot_tail"]];
+// (tobb_slots: Tobb as MeshTailor's body maker writes a body now, with the shared skeleton's 18 hair slots as bare bones)
+const FX = require("./fixtures.js"), SLOTTED = FX.withHairSlots(FX.TOBB);
+const FIGS = [["tobb_dressed.glb", "man", "thinning_locks", "long_full"], ["tobb_dressed.glb", "man", "back_braid"], ["tobb_dressed.glb", "man", "rough_crop"], ["boy_dressed.glb", "boy", "top_knot_tail"],
+  ["tobb_slots", "man", "thinning_locks", "long_full"], ["tobb_slots", "man", "back_braid"], ["tobb_slots", "man", "rough_crop"]];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mbexport-")), made = [];
 for (const [file, who, style, beard] of FIGS) {
-  const bytes = new Uint8Array(fs.readFileSync(path.join(D, file))), rep = HC.readFigure(bytes, rules), res = M.make(rep.head.V, style, LM, who, beard);
+  const bytes = file === "tobb_slots" ? SLOTTED : new Uint8Array(fs.readFileSync(path.join(D, file))), rep = HC.readFigure(bytes, rules), res = M.make(rep.head.V, style, LM, who, beard);
   const fig = G.parse(bytes), t = Date.now(), f = EX.figureFile(fig, rep, res, PNG), ms = Date.now() - t, hw = G.nodeWorlds(fig.json).world[rep.skel.nodes[rep.headBone]], h = EX.hairFile(rep, res, PNG, hw);
   made.push({ name: style + (beard ? " + " + beard : "") + " on " + file, file, fig, rep, res, f, h, ms, out: G.parse(f.bytes), hair: G.parse(h.bytes) });
 }
 const one = made[0];
 // nothing of the figure rewritten
+// (on a body with the hair slots: the slot nodes and each skin's bind matrices may change; checked on their own below)
+const isSlot = (j, i) => /^hair_/.test(j.nodes[i].name || "") && j.nodes[i].mesh === undefined;
 function untouched(m) {
   const o = m.fig.json, n = m.out.json, bad = [];
-  for (const k of ["accessors", "bufferViews", "images", "materials", "meshes", "skins", "textures", "samplers"]) (o[k] || []).forEach((e, i) => { if (JSON.stringify(e) !== JSON.stringify(n[k][i])) bad.push(k + " " + i); });
+  for (const k of ["accessors", "bufferViews", "images", "materials", "meshes", "skins", "textures", "samplers"]) (o[k] || []).forEach((e, i) => { const b = k === "skins" && m.f.slots ? Object.assign({}, n[k][i], { inverseBindMatrices: e.inverseBindMatrices }) : n[k][i]; if (JSON.stringify(e) !== JSON.stringify(b)) bad.push(k + " " + i); });
   const hn = m.rep.skel.nodes[m.rep.headBone];
-  o.nodes.forEach((e, i) => { const a = Object.assign({}, e), b = Object.assign({}, n.nodes[i]); if (i === hn) { b.children = (b.children || []).slice(0, (a.children || []).length); if (!a.children && !b.children.length) delete b.children; } if (JSON.stringify(a) !== JSON.stringify(b)) bad.push("node " + (e.name || i)); });
+  o.nodes.forEach((e, i) => { if (m.f.slots && isSlot(o, i)) return; const a = Object.assign({}, e), b = Object.assign({}, n.nodes[i]); if (i === hn) { b.children = (b.children || []).slice(0, (a.children || []).length); if (!a.children && !b.children.length) delete b.children; } if (JSON.stringify(a) !== JSON.stringify(b)) bad.push("node " + (e.name || i)); });
   const sc = o.scenes[o.scene || 0].nodes, sc2 = n.scenes[n.scene || 0].nodes; if (JSON.stringify(sc) !== JSON.stringify(sc2.slice(0, sc.length))) bad.push("scene");
   if (Buffer.compare(Buffer.from(m.fig.bin), Buffer.from(m.out.bin.subarray(0, m.fig.bin.length))) !== 0) bad.push("data");
   return bad;
 }
 const touched = made.map(m => [m.name, untouched(m)]).filter(x => x[1].length);
-check("the figure's own file kept as it was: every accessor, picture, material, mesh, skin, bone and byte; only the head bone's children and the scene's list grow", !touched.length, touched.map(x => x[0] + ": " + x[1].slice(0, 4).join(", ")).join("; "));
+check("the figure's own file kept as it was: every accessor, picture, material, mesh, skin, bone and byte; only the head bone's children and the scene's list grow (on a body with the hair slots: only the slots and their bind rows change)", !touched.length, touched.map(x => x[0] + ": " + x[1].slice(0, 4).join(", ")).join("; "));
+// a body that carries the shared skeleton's hair slots: the hair goes on those very bones
+const slotted = made.filter(m => m.file === "tobb_slots"), slotBad = [], bindBad = [], spare = [];
+for (const m of slotted) {
+  const o = m.fig.json, n = m.out.json, names = n.nodes.filter((nd, i) => isSlot(n, i)).map(nd => nd.name), wo = G.nodeWorlds(o).world, wn = G.nodeWorlds(n).world;
+  if (names.length !== 18 || new Set(names).size !== 18 || n.nodes.length !== o.nodes.length + m.f.parts) slotBad.push(m.name + ": " + names.length + " slot bones, " + (n.nodes.length - o.nodes.length) + " new nodes for " + m.f.parts + " hair meshes");
+  const used = new Set(m.f.bones.map(b => n.nodes.findIndex(nd => nd.name === b)));
+  if (m.f.bones.length && !m.f.slots) slotBad.push(m.name + ": slots not used");
+  // every skin: each slot's bind row is the inverse of where the slot now is; every other row as it was
+  n.skins.forEach((sk, si) => {
+    const A = m.out.accessor(sk.inverseBindMatrices), B = si < o.skins.length ? m.fig.accessor(o.skins[si].inverseBindMatrices) : null;
+    sk.joints.forEach((j, r) => {
+      if (isSlot(n, j)) { const I = G.mul(wn[j], A.subarray(r * 16, r * 16 + 16)); if (I.some((x, q) => Math.abs(x - (q % 5 === 0 ? 1 : 0)) > 1e-4)) bindBad.push(m.name + " skin " + si + " " + n.nodes[j].name); }
+      else if (si < o.skins.length && A.subarray(r * 16, r * 16 + 16).some((x, q) => x !== B[r * 16 + q])) bindBad.push(m.name + " skin " + si + " row " + r);
+    });
+  });
+  // a slot the hair doesn't use keeps its place (at the head), wherever the slot above it went
+  n.nodes.forEach((nd, i) => { if (!isSlot(n, i) || used.has(i) || i >= o.nodes.length) return; const d = Math.max(...wn[i].map((x, q) => Math.abs(x - wo[i][q]))); if (d > 1e-6) spare.push(m.name + " " + nd.name + " " + (d * 1000).toFixed(1) + " mm"); });
+}
+check("on a body that carries the shared skeleton's hair slots, the hair rides the body's own slot bones: no second set, 18 slot bones each named once", slotted.length === 3 && slotted[0].f.bones.length >= 8 && !slotBad.length, slotBad.slice(0, 3).join("; ") || slotted.map(m => m.f.bones.length + " slots used").join(", "));
+check("every skin's bind row for a hair slot is where that slot now is (all the figure's pieces agree), every other row unchanged", slotted.length === 3 && !bindBad.length, bindBad.slice(0, 4).join("; "));
+check("a hair slot the hair doesn't use stays where it rested, even below one it moved", slotted.length === 3 && !spare.length, spare.slice(0, 4).join("; "));
 // the hair bones
 const bonesOf = m => m.out.json.nodes.map((nd, i) => [nd, i]).filter(([nd]) => /^hair_/.test(nd.name || "") && nd.mesh === undefined);
 const par = j => { const p = new Int32Array(j.nodes.length).fill(-1); j.nodes.forEach((nd, i) => (nd.children || []).forEach(c => { p[c] = i; })); return p; };
@@ -168,7 +197,7 @@ for (const m of made) {
   for (const [nd, i] of bonesOf(m)) { const k = +nd.name.slice(-2), ok = nd.name === "hair_root" ? P[i] === hn : k === 1 ? nm(i) === "hair_root" : nm(i) === nd.name.slice(0, -2) + String(k - 1).padStart(2, "0"); if (!ok) chainBad.push(m.name + " " + nd.name); }
 }
 check("hair_root hangs from the head bone, each chain from hair_root, its bones one after another", !chainBad.length && bonesOf(one).length >= 8, chainBad.slice(0, 3).join("; ") || bonesOf(one).length + " bones on " + one.name);
-check("the hair bones are written as place, turn and size (so a clip can move them), never one matrix", made.every(m => bonesOf(m).every(([nd]) => !nd.matrix && nd.rotation)));
+check("the hair bones are written as place, turn and size (so a clip can move them), never one matrix", made.every(m => bonesOf(m).every(([nd]) => !nd.matrix && (nd.rotation || !m.f.bones.includes(nd.name)))));
 const clash = made.filter(m => { const names = m.out.json.nodes.map(nd => nd.name); return bonesOf(m).some(([nd]) => names.filter(x => x === nd.name).length > 1); });
 check("every hair bone's name is its own (hair_ before it, none the body's)", !clash.length && made.every(m => bonesOf(m).every(([nd]) => /^hair_(root|[a-z]+(_[a-z]+)?(_\d)?_\d\d)$/.test(nd.name))), bonesOf(one).map(([nd]) => nd.name).slice(0, 4).join(", "));
 check("no bones where nothing hangs (the rough crop): the hair on the head bone alone", bonesOf(made[2]).length === 0 && made[2].f.parts > 0);
@@ -191,8 +220,8 @@ check("skinned at rest, the hair lies exactly where it was made (both files, wit
 const hairSame = made.every(m => {
   const a = m.out.json, b = m.hair.json, hn = m.rep.skel.nodes[m.rep.headBone], { world } = G.nodeWorlds(b), hw = G.nodeWorlds(m.fig.json).world[hn];
   const mesh = (j, g) => j.nodes.filter(nd => nd.mesh !== undefined && /^hair_/.test(nd.name)).map(nd => Array.from(g.accessor(j.meshes[nd.mesh].primitives[0].attributes.POSITION)));
-  const bn = j => j.nodes.filter(nd => /^hair_/.test(nd.name) && nd.mesh === undefined).map(nd => nd.name);
-  return b.nodes[0].name === "head" && world[0].every((x, i) => Math.abs(x - hw[i]) < 1e-6) && JSON.stringify(mesh(a, m.out)) === JSON.stringify(mesh(b, m.hair)) && JSON.stringify(bn(a)) === JSON.stringify(bn(b));
+  const bn = j => j.nodes.filter(nd => /^hair_/.test(nd.name) && nd.mesh === undefined).map(nd => nd.name).filter(x => m.f.bones.includes(x)).sort();
+  return b.nodes[0].name === "head" && world[0].every((x, i) => Math.abs(x - hw[i]) < 1e-6) && JSON.stringify(mesh(a, m.out)) === JSON.stringify(mesh(b, m.hair)) && JSON.stringify(bn(a)) === JSON.stringify(bn(b)) && bn(b).length === m.f.bones.length;
 });
 check("the hair-only file: the same hair and hair bones, on a bone named head where the figure's head bone is", hairSame);
 const twice = EX.figureFile(one.fig, one.rep, one.res, PNG).bytes;
@@ -258,6 +287,11 @@ if (B) {
     check("Blender's own export keeps the skeleton, the hair bones and the hair meshes", bf.out.armatures === 1 && want.every(b => bf.out.bones[b] === bf.bones[b]) && bf.out.meshes.length === one.f.parts, Object.keys(bf.out.bones).length + " bones, " + bf.out.meshes.length + " hair meshes");
     check("Blender: the hair-only file is the head bone and the hair bones, the hair on them", bh.armatures.length === 1 && Object.keys(bh.bones).length === want.length + 1 && bh.bones.head === null && bh.out.meshes.length === one.h.parts);
   }
+  // a body that carries the hair slots: one skeleton, the slots once each, the hair at rest where it was made and swinging
+  const sm = slotted[0], sf = path.join(tmp, "slots.glb"); fs.writeFileSync(sf, sm.f.bytes); const bs = run(sf);
+  const sj = sm.fig.json.skins[sm.rep.body.skin].joints.length, ssw = bs.error ? [] : Object.entries(bs.swing);
+  check("Blender, a body that carries the hair slots: one skeleton, the body's bones with its slots once each, the hair at rest where it was made, each chain swinging its own hair", !bs.error && bs.armatures.length === 1 && Object.keys(bs.bones).length === sj && sm.f.bones.every(b => b in bs.bones) && bs.rest < 0.01 && ssw.length === sm.f.chains.length && ssw.every(([, x]) => x.moved > 20 && x.stray < 0.01),
+    bs.error ? bs.error.replace(/\s+/g, " ") : bs.armatures.length + " skeletons, " + Object.keys(bs.bones).length + " bones (body " + sj + "), rest " + bs.rest.toExponential(1) + " mm, " + ssw.map(([n, x]) => n + " " + x.moved).join(", "));
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 done();

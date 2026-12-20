@@ -61,6 +61,28 @@ const broken = {
   draco: f => edit(f, json => { json.extensionsUsed = (json.extensionsUsed || []).concat(["KHR_draco_mesh_compression"]); json.extensionsRequired = ["KHR_draco_mesh_compression"]; }),
   notglb: () => new TextEncoder().encode("solid cube\nendsolid cube\n"),
 };
+// a figure as MeshTailor's body maker writes one now (its PR 39): the shared skeleton's 18 hair slots as bare bones,
+// hair_root under the head and each slot chain under it one after another, every one resting where the head bone is,
+// no skin weight, but listed in every skin's joints (bind row = the inverse of the head's world) so each keeps its
+// skeleton-of-record number
+function withHairSlots(file) {
+  const { HAIR_SLOTS } = require("../handoff_core.js");
+  return edit(file, (json, { g, add }) => {
+    const hn = jointNode(json, "head"), hw = G.nodeWorlds(json).world[hn], inv = Float32Array.from(G.invert(hw)), at = new Map();
+    for (const nm of HAIR_SLOTS) {
+      const par = nm === "hair_root" ? hn : /_01$/.test(nm) ? at.get("hair_root") : json.nodes.length - 1;
+      json.nodes.push({ name: nm }); const ni = json.nodes.length - 1; at.set(nm, ni);
+      const pn = json.nodes[par]; pn.children = (pn.children || []).concat([ni]);
+    }
+    for (const s of json.skins) {
+      const old = g.accessor(s.inverseBindMatrices), m = new Float32Array(old.length + HAIR_SLOTS.length * 16); m.set(old);
+      HAIR_SLOTS.forEach((nm, k) => m.set(inv, old.length + k * 16));
+      const off = add(new Uint8Array(m.buffer)); json.bufferViews.push({ buffer: 0, byteOffset: off, byteLength: m.byteLength });
+      json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5126, count: m.length / 16, type: "MAT4" });
+      s.inverseBindMatrices = json.accessors.length - 1; s.joints = s.joints.concat(HAIR_SLOTS.map(nm => at.get(nm)));
+    }
+  });
+}
 // the offline hair maker's own test head H01 (13,380 points, x front, y left, z up, metres), float32
 function offlineHead() { const b = fs.readFileSync(H01); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); }
-module.exports = { BOY, TOBB, DATA, read, write, edit, broken, jointNode, offlineHead };
+module.exports = { BOY, TOBB, DATA, read, write, edit, broken, jointNode, offlineHead, withHairSlots };
