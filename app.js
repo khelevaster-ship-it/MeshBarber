@@ -204,11 +204,16 @@
     atlasTex.wrapS = atlasTex.wrapT = THREE.ClampToEdgeWrapping; atlasTex.flipY = false; atlasTex.needsUpdate = true; return atlasTex;
   }
   // the maker's parts (in the hair's frame: x front, y left, z up, metres) as meshes in the file's frame and units
-  function hairMeshes(res, head) {
+  // the crowd version's parts, for the view (the same as the export's crowd file)
+  function crowdParts(res) {
+    const parts = MK.parts(res).filter(p => p[3]), R = window.MeshBarberRig.rig(res, parts);
+    return window.MeshBarberCrowd.crowd(res, parts, R.weights).parts;
+  }
+  function hairMeshes(res, head, crowd) {
     const fr = head.frame, u = 1 / head.units, M = new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z));
     const g = new THREE.Group(); g.matrixAutoUpdate = false; g.matrix.copy(M.clone().scale(new THREE.Vector3(u, u, u))); g.name = "hair";
     const col = new THREE.Color().setRGB(...res.colour);
-    for (const [nm, V, F, e] of MK.parts(res)) {
+    for (const [nm, V, F, e] of (crowd ? crowdParts(res) : MK.parts(res))) {
       if (!e) continue; // the body: the figure's own is shown
       const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(Float32Array.from(V), 3));
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(Float32Array.from(e.N), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from(e.C), 3));
@@ -224,7 +229,7 @@
     clearHair(); const r = S.figure && S.figure.report; if (!id || !r || !r.ok) { showHairInfo(); drawHead(); return null; }
     const st = MK.styleById(id); showLoading("Growing " + st.name.toLowerCase() + "…"); await new Promise(res => setTimeout(res, 30));
     try {
-      const res = MK.make(r.head.V, st, HeadCore.LM, S.who, MK.beardAllowed(S.who) && S.beard ? S.beard : undefined, S.own), g = hairMeshes(res, r.head); hairRoot.add(g);
+      const res = MK.make(r.head.V, st, HeadCore.LM, S.who, MK.beardAllowed(S.who) && S.beard ? S.beard : undefined, S.own), g = hairMeshes(res, r.head, S.showCrowd); hairRoot.add(g); S.hairGroup = g;
       S.hair = { id, ms: res.ms, headTris: res.headTris, meshes: g.children.length, log: res.log.slice(), fit: res.fit, res };
     } catch (e) { toast("The hair could not be made on this head: " + ((e && e.message) || e), 6000); }
     hideLoading(); showHairInfo(); drawHead(); kick(600); return S.hair;
@@ -249,18 +254,26 @@
     return (pngCache = window.MeshBarberExport.pngFile(a.width, a.height, z));
   }
   function save(bytes, name) { const u = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  // the view shows the crowd version in place of the cast hair (the hair is rebuilt from the same recipe)
+  function showCrowdView(on) {
+    S.showCrowd = !!on; if (!S.hair || !S.figure) return null; const res = S.hair.res;
+    clearHairMeshesOnly(); const g = hairMeshes(res, S.figure.report.head, S.showCrowd); hairRoot.add(g); S.hairGroup = g;
+    S.hair.viewTris = g.children.reduce((a, m) => a + (m.geometry.index ? m.geometry.index.count / 3 : 0), 0); drawHead(); kick(300); return S.hair.viewTris;
+  }
+  function clearHairMeshesOnly() { stopSwing(); while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
   async function exportHair(which) {
     const h = S.hair, f = S.figure; if (!h || !f || !f.report.ok) return null;
     const EX = window.MeshBarberExport, png = await strandPng(), fig = GlbCore.parse(f.bytes), base = f.name.replace(/\.glb$/i, "");
     let out;
     if (which === "figure") out = EX.figureFile(fig, f.report, h.res, png);
-    else { const hw = GlbCore.nodeWorlds(fig.json).world[f.report.skel.nodes[f.report.headBone]]; out = EX.hairFile(f.report, h.res, png, hw); }
-    const name = base + (which === "figure" ? "_with_hair.glb" : "_hair.glb"); save(out.bytes, name);
+    else { const hw = GlbCore.nodeWorlds(fig.json).world[f.report.skel.nodes[f.report.headBone]]; out = EX.hairFile(f.report, h.res, png, hw, which === "crowd"); }
+    const name = base + (which === "figure" ? "_with_hair.glb" : which === "crowd" ? "_hair_crowd.glb" : "_hair.glb"); save(out.bytes, name);
     // the swing hand-off beside the file, the same content as its extras (so an importer never depends on extras)
     const side = out.swing ? name.replace(/\.glb$/, ".swing.json") : null;
     if (side) { const u = URL.createObjectURL(new Blob([JSON.stringify(out.swing, null, 1)], { type: "application/json" })), a = document.createElement("a"); a.href = u; a.download = side; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
     $("exportInfo").textContent = name + ": " + (out.bones.length ? out.bones.length + " hair bone" + (out.bones.length > 1 ? "s" : "") + " for what hangs free, on the head bone" : "no hair bones (nothing hangs free); the hair follows the head bone") + "." + (side ? " Its swing settings are in the file and beside it in " + side + "." : "");
-    S.exported = { which, name, size: out.bytes.length, bones: out.bones, sidecar: side, swing: out.swing };
+    if (which === "crowd") $("exportInfo").textContent += " The crowd version: " + out.tris.toLocaleString("en") + " triangles, solid clumps, no cut-out cards.";
+    S.exported = { which, name, size: out.bytes.length, bones: out.bones, sidecar: side, swing: out.swing, tris: out.tris };
     return S.exported;
   }
   /* ---------- swing: the approved hair movement on the hair's own bones (hair/spring.js) ---------- */
@@ -406,7 +419,8 @@
     await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
-  $("swingPlay").addEventListener("click", () => playSwing()); $("exportFigure").addEventListener("click", () => exportHair("figure")); $("exportHair").addEventListener("click", () => exportHair("hair"));
+  $("swingPlay").addEventListener("click", () => playSwing()); $("exportFigure").addEventListener("click", () => exportHair("figure")); $("exportCrowd").addEventListener("click", () => exportHair("crowd"));
+  $("showCrowd").addEventListener("change", e => showCrowdView(e.target.checked)); $("exportHair").addEventListener("click", () => exportHair("hair"));
   recall().then(w => { if (w && w.figure) $("resume").hidden = false; });
 
   /* ---------- pointer: MeshTailor's view moves; a plain click drops a pin note while Pin a note is on ---------- */
@@ -558,7 +572,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair, playSwing, setOwn, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
+  window.__meshbarberApi = { openFigure, loadTestModel, setStep, pickStyle, pickBeard, exportHair, showCrowdView, playSwing, setOwn, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

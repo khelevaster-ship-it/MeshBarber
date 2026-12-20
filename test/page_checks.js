@@ -13,7 +13,7 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
-  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file", ownlength: "the Length slider does nothing", ownfile: "Open style file loses the changes in it", ownkeep: "your own changes not kept in the browser", ownpart: "the Parting buttons do nothing",
+  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file", ownlength: "the Length slider does nothing", ownfile: "Open style file loses the changes in it", ownkeep: "your own changes not kept in the browser", ownpart: "the Parting buttons do nothing", crowdclick: "the Crowd version button and the crowd view do nothing",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
@@ -26,6 +26,7 @@ const EDITS = {
   exportclick: ["app.js", "addEventListener(\"click\", () => exportHair(\"figure\"));", "addEventListener(\"click\", () => {});"],
   ownlength: ["app.js", "$(\"ownLength\").addEventListener(\"change\", e => setOwn({ length: +e.target.value }));", "$(\"ownLength\").addEventListener(\"change\", e => {});"],
   ownpart: ["app.js", "for (const b of pb.children) b.addEventListener(\"click\", () => setOwn({ part: b.dataset.part || null }));", "for (const b of pb.children) b.addEventListener(\"click\", () => {});"],
+  crowdclick: ["app.js", "$(\"exportCrowd\").addEventListener(\"click\", () => exportHair(\"crowd\"));\n  $(\"showCrowd\").addEventListener(\"change\", e => showCrowdView(e.target.checked));", "$(\"exportCrowd\").addEventListener(\"click\", () => {});\n  $(\"showCrowd\").addEventListener(\"change\", e => {});"],
   ownfile: ["app.js", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = f.own;", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = {};"],
   ownkeep: ["app.js", "S.own = MK.cleanOwn(w.own);", "S.own = {};"],
   nosidecar: ["app.js", "const side = out.swing ? name.replace(", "const side = false && out.swing ? name.replace("],
@@ -112,7 +113,7 @@ function copyPage() {
     { // stage 5: export, the figure's file with the hair and the hair alone
       const G = require("../glb_core.js"), shown = await page.evaluate(() => !document.getElementById("exportCard").hidden);
       const got = {}, side = {}, dls = []; page.on("download", d => dls.push(d));
-      for (const [btn, key] of [["#exportFigure", "figure"], ["#exportHair", "hair"]]) {
+      for (const [btn, key] of [["#exportFigure", "figure"], ["#exportHair", "hair"], ["#exportCrowd", "crowd"]]) {
         dls.length = 0; await page.click(btn);
         // the file, then (where hair hangs) its swing hand-off beside it
         for (let w = 0; w < 600 && !(dls.length >= 2 || (dls.length === 1 && w > 40)); w++) await page.waitForTimeout(100);
@@ -136,6 +137,12 @@ function copyPage() {
         const sideOk = ["figure", "hair"].every(k => side[k] && side[k].name === got[k].name.replace(/\.glb$/, ".swing.json") && JSON.stringify(side[k].h) === JSON.stringify(got[k].g.json.extras.swing) && !checkHandoff(side[k].h).length);
         check("where hair hangs, each Export also saves the swing hand-off beside the file (<file>.swing.json, the same as the file's extras)", hasBones && sideOk, Object.values(side).map(x => x.name).join(", ") || "none");
         check("the hair-only file holds the hair on a bone named head", got.hair.g.json.nodes[0].name === "head" && hairMeshes(got.hair.g).length === hairMeshes(got.figure.g).length);
+        // the crowd version: the same hair bones, no cut-outs, within its budget; and the view shows it on the page
+        const cj = got.crowd && got.crowd.g.json, ctris = cj ? cj.meshes.reduce((a, m) => a + m.primitives.reduce((b, pr) => b + got.crowd.g.json.accessors[pr.indices].count / 3, 0), 0) : 0;
+        const bonesOf = j => j.nodes.filter(n => /^hair_/.test(n.name) && n.mesh === undefined).map(n => n.name).join(",");
+        const viewTris = await page.evaluate(() => { const A = window.__meshbarberApi; const on = A.showCrowdView(true), box = document.getElementById("showCrowd").checked; A.showCrowdView(false); return { on, box }; });
+        await page.check("#showCrowd"); const viaBox = await page.evaluate(() => window.__meshbarber.hair && window.__meshbarber.hair.viewTris); await page.uncheck("#showCrowd");
+        check("the Crowd version button downloads the crowd file (the same hair bones, no picture, at most 3,800 triangles) and Show the crowd version shows it on the page", !!cj && /_hair_crowd\.glb$/.test(got.crowd.name) && bonesOf(cj) === bonesOf(got.hair.g.json) && !(cj.images || []).length && ctris <= 3800 && ctris > 500 && viaBox === viewTris.on && viaBox <= 3800, cj ? got.crowd.name + ", " + ctris + " triangles, view " + viaBox : "no download");
       }
     }
     { // stage 6: the swing preview, the approved movement on the hair's own bones

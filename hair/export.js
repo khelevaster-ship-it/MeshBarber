@@ -13,7 +13,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const req = (p, g) => (NODE ? require(p) : root[g]);
   const G = req("../glb_core.js", "GlbCore"), GO = req("./glb_out.js", "MeshBarberGlbOut"), RIG = req("./rig.js", "MeshBarberRig");
-  const SW = req("./spring.js", "MeshBarberSpring");
+  const SW = req("./spring.js", "MeshBarberSpring"), CR = req("./crowd.js", "MeshBarberCrowd");
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
 
   // ---------- the strand picture as a PNG (the caller deflates; Node's zlib and the browser's CompressionStream both
@@ -45,8 +45,10 @@
 
   // the made hair, skinned: parts (in the file's frame), its bones' world matrices (file frame) and per part its joints
   // (0 = the head bone, k = hair bone k-1) and weights. headWorld: the head bone's world matrix in the file.
-  function skinned(res, head, headWorld) {
-    const parts = GO.hairParts(res.H, res).filter(p => p[3]), R = RIG.rig(res, parts), T = toFileFn(head);
+  // crowd: the crowd level instead (hair/crowd.js: the solids alone, fewer triangles, the same bones and weights)
+  function skinned(res, head, headWorld, crowd) {
+    let parts = GO.hairParts(res.H, res).filter(p => p[3]); const R = RIG.rig(res, parts), T = toFileFn(head);
+    if (crowd) { const c = CR.crowd(res, parts, R.weights); parts = c.parts; R.weights = c.weights; }
     // a bone's world: at its root, +Y along the bone (what Blender and most engines expect), +X toward the hair's left
     // as near as square allows, and the head bone's own scale on each axis
     const sc = [0, 1, 2].map(c => Math.hypot(headWorld[c * 4], headWorld[c * 4 + 1], headWorld[c * 4 + 2]));
@@ -83,11 +85,14 @@
   // joint k; returns the hair's mesh node indices
   function addHair(json, A, sk, colour, png, joints, ibm) {
     const off = k => (json[k] = json[k] || []).length;
-    const img = off("images"); json.images.push({ bufferView: A.view(png), mimeType: "image/png", name: "hair_strands" });
-    const smp = off("samplers"); json.samplers.push({ wrapS: 33071, wrapT: 33071, magFilter: 9729, minFilter: 9987 });
-    const tex = off("textures"); json.textures.push({ source: img, sampler: smp });
     const mSolid = off("materials"); json.materials.push({ name: "hair_solid", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], metallicFactor: 0, roughnessFactor: 0.75 }, doubleSided: true });
-    json.materials.push({ name: "hair_cards", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], baseColorTexture: { index: tex }, metallicFactor: 0, roughnessFactor: 0.45 }, alphaMode: "MASK", alphaCutoff: 0.5, doubleSided: true });
+    // the strand picture and the cut-out cards' material only where there are cards (the crowd level has none)
+    if (sk.parts.some(p => p.uv)) {
+      const img = off("images"); json.images.push({ bufferView: A.view(png), mimeType: "image/png", name: "hair_strands" });
+      const smp = off("samplers"); json.samplers.push({ wrapS: 33071, wrapT: 33071, magFilter: 9729, minFilter: 9987 });
+      const tex = off("textures"); json.textures.push({ source: img, sampler: smp });
+      json.materials.push({ name: "hair_cards", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], baseColorTexture: { index: tex }, metallicFactor: 0, roughnessFactor: 0.45 }, alphaMode: "MASK", alphaCutoff: 0.5, doubleSided: true });
+    }
     const skin = off("skins"); json.skins.push({ joints, inverseBindMatrices: A.acc(ibm, "MAT4", 5126) });
     if (json._skeleton !== undefined) { json.skins[skin].skeleton = json._skeleton; delete json._skeleton; }
     const nodes = [];
@@ -183,16 +188,17 @@
   }
 
   // the hair alone, on a "head" bone where the figure's is (headWorld: its world matrix; from the figure's file)
-  function hairFile(report, res, png, headWorld) {
-    const hw = Float64Array.from(headWorld), sk = skinned(res, report.head, hw), json = { asset: { version: "2.0", generator: "MeshBarber" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [Object.assign({ name: "head" }, G.trsOf(hw))] };
+  // crowd: the crowd level (the solids alone, at most 3,000 triangles of hair and 800 of beard, no cut-out cards)
+  function hairFile(report, res, png, headWorld, crowd) {
+    const hw = Float64Array.from(headWorld), sk = skinned(res, report.head, hw, crowd), json = { asset: { version: "2.0", generator: "MeshBarber" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [Object.assign({ name: "head" }, G.trsOf(hw))] };
     const A = appender(json, null), bones = addBones(json, sk, 0, hw), joints = [0].concat(bones);
     const ibm = new Float32Array(joints.length * 16); ibm.set(ibmOf(hw)); sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (k + 1) * 16));
     for (const p of sk.parts) p.Jf = Uint16Array.from(p.J);
     json._skeleton = 0;
     const nodes = addHair(json, A, sk, res.colour, png, joints, ibm); json.scenes[0].nodes = json.scenes[0].nodes.concat(nodes);
     const swing = swingOf(report, res, sk);
-    json.extras = Object.assign({ meshbarber: extrasOf(res, sk) }, swing ? { swing } : {});
-    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), parts: sk.parts.length, swing };
+    json.extras = Object.assign({ meshbarber: Object.assign(extrasOf(res, sk), { level: crowd ? "crowd" : "cast" }) }, swing ? { swing } : {});
+    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), parts: sk.parts.length, swing, tris: sk.parts.reduce((a, p) => a + p.F.length / 3, 0) };
   }
   // the swing hand-off (version 2, the suite's shared form; hair/spring.js handoff): in the file's extras as "swing", and
   // given back for the page to save beside the file as <file>.swing.json with the same content. None where nothing hangs.

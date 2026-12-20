@@ -122,7 +122,8 @@
     </section>
     <section class="card" id="exportCard" hidden>
       <h2>Export</h2>
-      <div class="row"><button id="exportFigure" class="primary" title="The figure's own file with the hair added on its head bone; nothing in the figure is changed">Figure with hair</button><button id="exportHair" title="The hair alone, on a bone named head, for adding to the figure in an engine">Hair only</button></div>
+      <div class="row"><button id="exportFigure" class="primary" title="The figure's own file with the hair added on its head bone; nothing in the figure is changed">Figure with hair</button><button id="exportHair" title="The hair alone, on a bone named head, for adding to the figure in an engine">Hair only</button><button id="exportCrowd" title="The crowd version alone: the same hair as solid clumps, light enough for a village (at most 3,000 triangles, 800 for a beard), on the same bones">Crowd version</button></div>
+      <div class="row" style="margin-top:4px"><label class="sub"><input type="checkbox" id="showCrowd"> Show the crowd version</label></div>
       <div id="exportInfo" class="sub" style="margin-top:6px"></div>
     </section>
     <section class="card" id="swingCard" hidden>
@@ -161,6 +162,8 @@
 <script src="hair/rig.js"></script>
 <script src="spring_core.js"></script>
 <script src="hair/spring.js"></script>
+<script src="hair/decimate.js"></script>
+<script src="hair/crowd.js"></script>
 <script src="hair/export.js"></script>
 <script src="app.js"></script>
 </body>
