@@ -13,7 +13,7 @@ const BREAKS = {
   nohair: "picking a style grows nothing", hairframe: "the hair not turned into the file's frame (it lands off the head)",
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
-  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file", ownlength: "the Length slider does nothing", ownfile: "Open style file loses the changes in it", ownkeep: "your own changes not kept in the browser",
+  exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file", ownlength: "the Length slider does nothing", ownfile: "Open style file loses the changes in it", ownkeep: "your own changes not kept in the browser", ownpart: "the Parting buttons do nothing",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
@@ -25,6 +25,7 @@ const EDITS = {
   swingbody: ["app.js", "b.matrix.fromArray(Lf); b.matrix.decompose(b.position, b.quaternion, b.scale);", ""],
   exportclick: ["app.js", "addEventListener(\"click\", () => exportHair(\"figure\"));", "addEventListener(\"click\", () => {});"],
   ownlength: ["app.js", "$(\"ownLength\").addEventListener(\"change\", e => setOwn({ length: +e.target.value }));", "$(\"ownLength\").addEventListener(\"change\", e => {});"],
+  ownpart: ["app.js", "for (const b of pb.children) b.addEventListener(\"click\", () => setOwn({ part: b.dataset.part || null }));", "for (const b of pb.children) b.addEventListener(\"click\", () => {});"],
   ownfile: ["app.js", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = f.own;", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = {};"],
   ownkeep: ["app.js", "S.own = MK.cleanOwn(w.own);", "S.own = {};"],
   nosidecar: ["app.js", "const side = out.swing ? name.replace(", "const side = false && out.swing ? name.replace("],
@@ -157,9 +158,10 @@ function copyPage() {
       const drop = box0 && box1 ? Math.max(...[0, 1, 2].map(k => Math.abs(box1.min[k] - box0.min[k]))) / ppu * 100 : 0;
       check("Your own style: the Length slider grows the hair (8 cm longer: the tail reaches 5 cm or more farther)", shown && drop > 5, drop.toFixed(1) + " cm");
       await page.click("#ownShades button[data-shade='grey']"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && !!h.res.own.colour; });
+      await page.click("#ownParts button[data-part='left']"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && h.res.own.part === "left"; });
       await page.click("#ownRolls button[data-area='back']"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && h.res.own.rolls && h.res.own.rolls.back === 1; });
       const own1 = await page.evaluate(() => window.__meshbarberApi.own()), col = await page.evaluate(() => window.__meshbarber.hair.res.colour);
-      check("Your own style: a colour and new locks at the back, said on the card", own1.colour && Math.abs(col[0] - 0.42) < 1e-6 && own1.rolls && own1.rolls.back === 1 && /grey/.test(await page.textContent("#ownInfo")), await page.textContent("#ownInfo"));
+      check("Your own style: a colour, a parting on the left and new locks at the back, said on the card", own1.colour && Math.abs(col[0] - 0.42) < 1e-6 && own1.rolls && own1.rolls.back === 1 && /grey/.test(await page.textContent("#ownInfo")) && own1.part === "left" && /parted on the left/.test(await page.textContent("#ownInfo")) && await page.$eval("#ownParts button[data-part='left']", b => b.getAttribute("aria-pressed") === "true"), await page.textContent("#ownInfo"));
       const dl = page.waitForEvent("download", { timeout: 30000 }).catch(() => null); await page.click("#ownSave"); const d = await dl; let file = null;
       if (d) { const p = path.join(tmp, d.suggestedFilename()); await d.saveAs(p); file = p; }
       await page.click("#ownReset"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && !Object.keys(h.res.own).length; });

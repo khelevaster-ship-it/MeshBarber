@@ -57,6 +57,8 @@
   //   rolls: { area: n } a new draw of that area's locks (fringe, crown, left_side, right_side, back, nape), the rest kept
   const AREAS = ["fringe", "crown", "left_side", "right_side", "back", "nape"];
   const OWN = { length: [-10, 15], volume: [0.7, 1.4] };
+  // a parting: down the middle, or on the wearer's left or right (their left is the figure's +y)
+  const PARTS = [{ id: "middle", name: "Middle" }, { id: "left", name: "Left" }, { id: "right", name: "Right" }];
   const SHADES = [ // natural hair, darkest first (the cast's own shades among them)
     { id: "black", name: "Black", colour: [0.035, 0.03, 0.028] }, { id: "dark_brown", name: "Dark brown", colour: [0.11, 0.075, 0.05] },
     { id: "brown", name: "Brown", colour: [0.17, 0.11, 0.07] }, { id: "auburn", name: "Auburn", colour: [0.28, 0.11, 0.05] },
@@ -70,6 +72,7 @@
     if (Array.isArray(own.colour) && own.colour.length === 3 && own.colour.every(v => isFinite(+v))) o.colour = own.colour.map(v => +clampTo(+v, [0, 1]).toFixed(3));
     const rolls = {}; for (const a of AREAS) if (own.rolls && (own.rolls[a] | 0) > 0) rolls[a] = own.rolls[a] | 0;
     if (Object.keys(rolls).length) o.rolls = rolls;
+    if (PARTS.some(p => p.id === own.part)) o.part = own.part;
     return o;
   }
   function adjust(st, own) {
@@ -82,6 +85,7 @@
     }
     if (o.volume && BRK !== "novolume") st.body.volume = o.volume; // the top's height off the scalp and the long locks' standing off
     if (o.colour && BRK !== "nocolour") st.colour = o.colour.slice();
+    if (o.part && BRK !== "nopart") st.part = o.part; // the top's hair combed away from a parting line (hair/paths.js partOf)
     // (break rollall: every area drawn anew, not just the one asked for)
     if (o.rolls && BRK !== "noroll") for (const a of BRK === "rollall" ? AREAS : Object.keys(o.rolls)) st.area[a].seed = (st.area[a].seed | 0) + (o.rolls[a] || 1);
     return st;
@@ -114,7 +118,7 @@
   }
   // the hair as the offline maker's .glb (png: the strand picture's PNG bytes; the fingerprint leaves pictures out)
   function glb(res, png) { return GO.writeGlb(GO.hairParts(res.H, res), res.colour, png || new Uint8Array(8)); }
-  const api = { AREAS, OWN, SHADES, cleanOwn, adjust, styleFile, readStyleFile, STYLES, BEARDS, beardById, WHO, WHO_NAMES, stylesFor, fits, beardAllowed, styleById, recipe, make, glb, body, fingerprint: GO.fingerprint, parts: (res) => GO.hairParts(res.H, res) };
+  const api = { AREAS, OWN, PARTS, SHADES, cleanOwn, adjust, styleFile, readStyleFile, STYLES, BEARDS, beardById, WHO, WHO_NAMES, stylesFor, fits, beardAllowed, styleById, recipe, make, glb, body, fingerprint: GO.fingerprint, parts: (res) => GO.hairParts(res.H, res) };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberMaker = api;
 })(typeof window !== "undefined" ? window : null);

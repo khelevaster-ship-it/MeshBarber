@@ -26,12 +26,30 @@
   const fillN = (n, x) => new Float64Array(n).fill(x);
   const slice3 = (P, a, b) => P.slice(a * 3, b * 3);
 
-  // flow over the scalp: away from the front hairline point (hairtex.comb_dir)
+  // a parting (your own style, plan stage 7): a line over the top from the front hairline back to the crown, down the
+  // middle or PART_SIDE to the wearer's left (+y) or right; the hair on the top's front half is combed away from it to
+  // either side, easing into the usual flow toward the crown and down the sides. partOf(X, u): [how far the scalp
+  // direction u is from the line (sideways, on the unit head; + to the left), how much the parting rules there (0-1)]
+  const PART_SIDE = Math.sin(20 * RAD), PART_GAP = 0.0022; // the line's place for a side parting; the bare line's half width (m)
+  function partY(part) { const y = part === "left" ? PART_SIDE : part === "right" ? -PART_SIDE : 0; return BRK === "partside" ? -y : y; } // (break partside: left and right swapped)
+  function partOf(X, u) {
+    const lat = u[1] - X.partY, w = smooth(clip((u[0] + 0.3) / 0.35, 0, 1)) * smooth(clip((u[2] - 0.15) / 0.3, 0, 1));
+    return [lat, w];
+  }
+  // flow over the scalp: away from the front hairline point (hairtex.comb_dir); with a parting, away from its line
   function combDir(X, p) {
     const C = X.H.C, l = norm3(p[0] - C[0], p[1] - C[1], p[2] - C[2]), u = [(p[0] - C[0]) / l, (p[1] - C[1]) / l, (p[2] - C[2]) / l];
     let d = sub(u, X.src); const a = N.dot(d, u); d = sub(d, mul(u, a)); const b = N.dot(d, u); d = sub(d, mul(u, b));
-    const m = N.norm(d) + 1e-9; return [d[0] / m, d[1] / m, d[2] / m];
+    let m = N.norm(d) + 1e-9; d = [d[0] / m, d[1] / m, d[2] / m];
+    if (X.part) {
+      const [lat, w] = partOf(X, u); let aw = [-0.3, sgn(lat), 0]; aw = sub(aw, mul(u, N.dot(aw, u))); const al = N.norm(aw) + 1e-9;
+      d = add(mul(d, 1 - w), mul(aw, w / al)); m = N.norm(d) + 1e-9; d = [d[0] / m, d[1] / m, d[2] / m];
+    }
+    return d;
   }
+  // on a parting's line (where it rules): no card starts within PART_GAP of it, and none crosses it
+  const onPartLine = (X, u, r) => { if (!X.part || BRK === "partcross") return false; const [lat, w] = partOf(X, u); return w > 0.5 && Math.abs(lat) * r < PART_GAP * X.s; };
+  const crossesPart = (X, u0, u1) => { if (!X.part || BRK === "partcross") return false; const [a, w] = partOf(X, u0), [b] = partOf(X, u1); return w > 0.3 && sgn(a) !== sgn(b); };
   // a path hanging from start under gravity, kept clear off the body, smoothed (hairtex.hang_path)
   function hangPath(X, start, length, away, clear, step, earMode) {
     step = step || 0.004; const s = X.s, n = Math.floor(length / (step * s)) + 2, P = [start.slice()];
@@ -105,6 +123,7 @@
       else { const rad = H.radii(U), Ur = U.map((x, i) => x * rad[Math.floor(i / 3)]); pick = N.poisson(Ur, spacing * s, X.rng); }
       for (const pi of pick) {
         const u0 = N.row(U, pi); let r = X.rng, mm = { length: 1.0, width: 1.0, wander: 1.0, density: 1.0, lift: 1.0 };
+        if (X.part && onPartLine(X, N.unit(u0), norm3(...sub(H.onScalp(N.unit(u0), 0.0), H.C)))) continue; // the parting's bare line
         if (areaFn) { [r, mm] = areaFn(u0); if (r.random() > mm.density) continue; }
         const w0 = Math.exp(r.uniform(Math.log(wlo), Math.log(whi))) * s * mm.width;
         const L = r.uniform(lenRange[0], lenRange[1]) * s * (w0 < 0.005 * s ? 1.2 : 1.0) * mm.length;
@@ -112,7 +131,9 @@
         const step = 0.004 * s; let n = Math.max(4, Math.floor(L / step)), u = N.unit(u0), reached = false; const pts = [], nrm = [];
         // joined braids: a card is the hair of its braid's patch, long enough to be pulled all the way into the braid
         if (gS) n = Math.max(n, Math.min(Math.floor(0.24 * s / step), Math.floor(1.3 * nearestOf(gS, H.onScalp(u, 0.0))[1] / step) + 3));
-        for (let b = 0; b < 3; b++) { // start a little behind the seed, toward the hairline
+        // (with a parting, a card on the top's front half starts at the parting's line: the hair grows from the line)
+        const back = X.part && BRK !== "partroot" && partOf(X, N.unit(u))[1] > 0.3 ? 40 : 3;
+        for (let b = 0; b < back; b++) { // start a little behind the seed, toward the hairline
           const p_ = H.onScalp(u, 0.0); let d_ = combDir(X, p_);
           if (gather) {
             const gb_ = nearestOf(gS || gather, p_)[0], nn_ = N.unit(sub(p_, H.C)); let tg_ = sub(gb_, p_); tg_ = sub(tg_, mul(nn_, N.dot(tg_, nn_)));
@@ -120,6 +141,7 @@
           }
           const dl = N.norm(d_) + 1e-9, q_ = sub(p_, mul(d_, 1 / dl * 0.004 * s)), ub = N.unit(sub(q_, H.C)), [azb, elb] = azEl(ub[0], ub[1], ub[2]);
           if (elb < hairlineThr(azb, style, adj) + 2) break;
+          if (crossesPart(X, u, ub) || onPartLine(X, ub, norm3(...sub(q_, H.C)))) break; // never back over the parting
           u = ub; n += 1;
         }
         let off = (baseLift + layer * layerGap) * s * mm.lift; if (bodyFn) off = off + bodyFn(u);
@@ -132,7 +154,8 @@
             d = add(mul(d, 1 - 0.85), mul(tg, 0.85)); const dl = N.norm(d) + 1e-9; d = [d[0] / dl, d[1] / dl, d[2] / dl];
           }
           const a = ang + curl * k * step, bb = N.cross(nn, d); d = add(mul(d, Math.cos(a)), mul(bb, Math.sin(a)));
-          const q = add(p, mul(d, step)); u = N.unit(sub(q, H.C)); const [azq, elq] = azEl(u[0], u[1], u[2]);
+          const q = add(p, mul(d, step)), uq = N.unit(sub(q, H.C)); if (crossesPart(X, u, uq)) break; // a card stops at the parting
+          u = uq; const [azq, elq] = azEl(u[0], u[1], u[2]);
           if (elq < hairlineThr(azq, style, adj) - 2 && !(gS && nearestOf(gS, q)[1] < 0.03 * s)) break; // joined: hair near its braid goes on into it, below the hairline too
         }
         if (pts.length < 4) continue;
@@ -400,7 +423,7 @@
     const s = H.scale, kind = st.hairline.kind, th = st.body.thickness;
     const adj = { front: +st.hairline.front, temples: +st.hairline.temples, sideburn: +st.hairline.sideburn, behind_ears: +st.hairline.behind_ears, nape: +st.hairline.nape };
     const src = N.unit(sub(N.row(H.v, LM.points.hairline_front), H.C));
-    const X = { H, s, st, game, LM, kind, adj, src, rec: [], cur: "cap", low: false, rng: R.defaultRng(BRK === "unseeded" ? Date.now() : st.seed) };
+    const X = { H, s, st, game, LM, kind, adj, src, rec: [], cur: "cap", low: false, rng: R.defaultRng(BRK === "unseeded" ? Date.now() : st.seed), part: st.part || "", partY: partY(st.part) };
     const gens = {}; for (const a of AREAS) gens[a] = R.defaultRng(BRK === "sharedseed" ? [st.seed, 0] : [st.seed, N.crc32(a), st.area[a].seed]);
     const areaFn = u0 => { const a = areaOf(u0); return [gens[a], st.area[a], a]; };
     const bases = (st.buns || []).map(b => bun(X, b.around, b.up, b.side, 0.024 * (b.size || 1.0)));
@@ -478,7 +501,7 @@
     return X.rec;
   }
 
-  const api = { AREAS, areaOf, buildPaths, combDir, hangPath };
+  const api = { AREAS, areaOf, buildPaths, combDir, hangPath, partOf, partY, PART_GAP };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberPaths = api;
 })(typeof window !== "undefined" ? window : null);

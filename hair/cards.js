@@ -127,15 +127,16 @@
     return { V, F: Fm, C, N: N.normRows(Nsm) };
   }
   // a small tab of the base top at the dead centre of the forehead edge: its middle pinched V_DEPTH lower (a soft V)
+  // (with a side parting the V sits where the parting meets the hairline, not at the centre)
   function centreV(X, V, F, n) {
-    n = n || 17; const H = X.H, s = X.s, T = [];
+    n = n || 17; const H = X.H, s = X.s, T = [], hf = N.row(H.v, X.LM.points.hairline_front), y0 = (X.st && X.st.part && BRK !== "partv" ? PA.partY(X.st.part) : 0) * norm3(hf[0] - H.C[0], hf[1] - H.C[1], hf[2] - H.C[2]);
     for (let t = 0; t < F.length; t += 3) {
       const a = F[t] * 3, b = F[t + 1] * 3, c = F[t + 2] * 3, cx = (V[a] + V[b] + V[c]) / 3 - H.C[0], cy = (V[a + 1] + V[b + 1] + V[c + 1]) / 3 - H.C[1], cz = (V[a + 2] + V[b + 2] + V[c + 2]) / 3 - H.C[2];
-      if (cx > 0 && cz > 0 && Math.abs(cy) < V_HALF * 2.5 * s) T.push([a, b, c]);
+      if (cx > 0 && cz > 0 && Math.abs(cy - y0) < V_HALF * 2.5 * s) T.push([a, b, c]);
     }
     if (!T.length) return null;
     const w = linspace(0, 1, 25), ab = []; for (const bb of w) for (const aa of w) if (aa + bb <= 1) ab.push([aa, bb]);
-    const ys = Array.from(linspace(-V_HALF, V_HALF, n), y => y * s), top = ys.map(() => null), best = ys.map(() => Infinity);
+    const ys = Array.from(linspace(-V_HALF, V_HALF, n), y => y * s + y0), top = ys.map(() => null), best = ys.map(() => Infinity);
     for (const [a, b, c] of T) for (const [aa, bb] of ab) {
       const p = [0, 1, 2].map(k => V[a + k] * (1 - aa - bb) + V[b + k] * aa + V[c + k] * bb);
       ys.forEach((y, j) => { if (Math.abs(p[1] - H.C[1] - y) < 0.0006 * s && p[2] < best[j]) { best[j] = p[2]; top[j] = p; } });
@@ -143,7 +144,7 @@
     if (top.some(p => !p)) return null;
     const on = p => H.onSkin(N.unit(sub(p, H.C)), 0.0), rows = [[], [], []];
     ys.forEach((y, j) => {
-      const dip = V_DEPTH * clip(1 - Math.abs(y) / (V_HALF * s), 0, 1), S0 = H.onSkin(N.unit(sub(top[j], H.C)), 0.0), N0 = N.unit(sub(S0, H.C));
+      const dip = V_DEPTH * clip(1 - Math.abs(y - y0) / (V_HALF * s), 0, 1), S0 = H.onSkin(N.unit(sub(top[j], H.C)), 0.0), N0 = N.unit(sub(S0, H.C));
       const dn = N.unit(sub([0, 0, -1.0], mul(N0, -N0[2]))), up = on(sub(S0, mul(dn, 0.004 * s))), goal = top[j][2] - dip; let t0 = 0, t1 = 0.012 * s;
       for (let it = 0; it < 24; it++) { const tm = 0.5 * (t0 + t1), zm = on(add(S0, mul(dn, tm)))[2] + 0.0006 * s * N0[2]; if (zm > goal) t0 = tm; else t1 = tm; }
       const lo = on(add(S0, mul(dn, t0)));

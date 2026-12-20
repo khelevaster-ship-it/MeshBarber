@@ -337,6 +337,12 @@
     const cur = o.colour ? MK.SHADES.find(x => x.colour.every((v, k) => Math.abs(v - o.colour[k]) < 1e-3)) : null;
     for (const b of sh.children) { const on = o.colour ? !!cur && b.dataset.shade === cur.id : b.dataset.shade === ""; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     $("ownColour").value = hexOf(o.colour || (S.hair && S.hair.res.colour) || [0.11, 0.075, 0.05]);
+    const pb = $("ownParts");
+    if (!pb.children.length) {
+      pb.innerHTML = [["", "As the style"]].concat(MK.PARTS.map(x => [x.id, x.name])).map(([id, nm]) => '<button data-part="' + id + '" aria-pressed="false" title="' + (id ? (id === "middle" ? "Hair parted down the middle" : "Hair parted on the wearer's " + id) : "No parting: combed as the style is") + '">' + esc(nm) + "</button>").join("");
+      for (const b of pb.children) b.addEventListener("click", () => setOwn({ part: b.dataset.part || null }));
+    }
+    for (const b of pb.children) { const on = (o.part || "") === b.dataset.part; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     const rb = $("ownRolls");
     if (!rb.children.length) { rb.innerHTML = MK.AREAS.map(a => '<button data-area="' + a + '">' + AREA_NAMES[a] + "</button>").join(""); for (const b of rb.children) b.addEventListener("click", () => rollArea(b.dataset.area)); }
     for (const b of rb.children) { const n = (o.rolls || {})[b.dataset.area] || 0; b.textContent = AREA_NAMES[b.dataset.area] + (n ? " (" + n + ")" : ""); }
@@ -347,6 +353,7 @@
     if (o.length) w.push((o.length > 0 ? o.length + " cm longer" : -o.length + " cm shorter"));
     if (o.volume) w.push(Math.round(o.volume * 100) + "% volume");
     if (o.colour) { const c = MK.SHADES.find(x => x.colour.every((v, k) => Math.abs(v - o.colour[k]) < 1e-3)); w.push(c ? c.name.toLowerCase() : "colour " + hexOf(o.colour)); }
+    if (o.part) w.push(o.part === "middle" ? "parted in the middle" : "parted on the " + o.part);
     if (o.rolls) w.push("new locks: " + Object.keys(o.rolls).map(a => AREA_NAMES[a].toLowerCase()).join(", "));
     return w.join(", ");
   }

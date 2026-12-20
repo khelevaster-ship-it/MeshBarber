@@ -68,11 +68,12 @@ Now (stages 1 and 2):
   `test/data/hair_spring_cases.json` (`tools/make_spring_cases.js`).
 
 - **Your own style**: change any style's length (10 cm shorter to 15 cm longer), volume (70 to 140%) and colour
-  (eight natural shades or any colour), and draw new locks in one area (fringe, crown, either side, back, nape) while
+  (eight natural shades or any colour), part it (down the middle, or on the wearer's left or right: the top's hair
+  combs away from a clean line running back from the forehead, and the soft V at the hairline moves to it), and draw new locks in one area (fringe, crown, either side, back, nape) while
   the rest stays exactly as it was. Save the changes as a small style file and open it again on any figure it suits;
-  a file that breaks the rules (a woman's style for a man, a beard on a woman or a child) is refused. Parting comes next.
+  a file that breaks the rules (a woman's style for a man, a beard on a woman or a child) is refused.
 
-Coming, in order: parting (7), the release (8).
+Coming: the release (8).
 
 ## Proof
 
