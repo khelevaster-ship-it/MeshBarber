@@ -16,6 +16,7 @@ const BREAKS = {
   cardsteps: "the top's cards left with their square ends over the hairline (the forehead's edge in steps)",
   fringetrim: "a fringe trimmed to the hairline too (the short mop loses the hair over its forehead)",
   polenormal: "a bun core's pole points left with no normal (a black patch on the bun)",
+  decpinch: "thinning lets a strand close across its width (pinched to a point partway along)",
   dropfirst: "cards over the budget dropped from the first made on (one side of the head bare, the other full)",
   crowdshare: "the solids given only their share of the budget by triangle count (buns and clumps crushed to make room for cards)",
 };
@@ -151,6 +152,17 @@ check("thinning keeps each clump's outline in place (every open-edge point withi
     }
   });
   check("no panels: every crowd triangle lies on the cast hair it replaces (within " + CR.STRAY * 1000 + " mm), and the cards kept are spread through each part", worst <= CR.STRAY * 1.01 && spread <= 0, (worst * 1000).toFixed(1) + " mm (" + at + "); longest run of dropped cards over an even spread by " + spread + (spreadAt ? " (" + spreadAt + ")" : ""));
+}
+
+// no strand pinched: round each card point the triangles make one fan (two fans meeting in a point is a strand narrowed
+// to nothing there)
+{
+  let points = 0, at = "";
+  for (const x of runs) for (const [nm, V, F] of x.c.parts) {
+    if (!/_cards$/.test(nm)) continue; const n = V.length / 3, round = Array.from({ length: n }, () => []); for (let t = 0; t < F.length; t += 3) for (let k = 0; k < 3; k++) round[F[t + k]].push([F[t + (k + 1) % 3], F[t + (k + 2) % 3]]);
+    for (const r of round) { if (r.length < 2) continue; const seen = new Set(r[0]), left = r.slice(1); for (let go = true; go;) { go = false; for (let i = left.length - 1; i >= 0; i--) if (seen.has(left[i][0]) || seen.has(left[i][1])) { seen.add(left[i][0]); seen.add(left[i][1]); left.splice(i, 1); go = true; } } if (left.length) { points++; at = x.name + ": " + nm; } }
+  }
+  check("no strand is pinched to a point partway along", points === 0, points + " pinched" + (at ? " (" + at + ")" : ""));
 }
 
 // the crowd file: the hair alone on the head bone and the same hair bones, the swing hand-off, nothing cut out, at rest

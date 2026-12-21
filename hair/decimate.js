@@ -68,6 +68,7 @@
       const na = nbrs(a), nb = nbrs(b); let shared = 0, edgeTris = 0; for (const v of na) if (nb.has(v)) shared++;
       for (const t of vf[a]) if (vf[b].has(t)) edgeTris++;
       if (shared > edgeTris || edgeTris === 0) return false;
+      if (onEdge[a] && onEdge[b] && edgeTris > 1 && BRK !== "decpinch") return false; // nor may a strip close across its width (a strand narrowed to a point)
       // no triangle turns over or folds sharply
       for (const t of vf[a]) {
         if (vf[b].has(t)) continue; const i = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]], A = i.map(v => [pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]]);
