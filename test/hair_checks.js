@@ -9,7 +9,7 @@ const BREAKS = {
   // the fit rules (measure, adjust, rebuild from the same seed)
   nofit: "no fitting: the first build kept whatever it measures", nolowfit: "the top's cover not measured (no low band)",
   nobudgetfit: "the triangle budget not fitted", nofanfit: "the back fill not measured (no fan)",
-  norules: "the maker's rules for each kind of style left out", "norule:thin_locks": "the thinning-hair-with-locks rule left out",
+  norules: "the maker's rules for each kind of style left out", "norule:swept_top": "the pushed-back hair rule left out (a bare patch above the ear)", "norule:thin_locks": "the thinning-hair-with-locks rule left out",
   // the scalp layer and the top
   pinhole: "the crown's pin-hole not closed", nov: "the centre V at the brow left out", facets: "the solid top's normals not smoothed (facets)",
   noring: "the hairline ring of short cards left out", partgap: "the part between two buns left open", capfloat: "top cards not laid on the solid top",
@@ -253,6 +253,20 @@ const { earsAndGravity } = require("./measure.js");
   const wisps = r => r.rec.filter(x => x.kind === "beard_wisp"), wl = w => { let L = 0; for (let i = 3; i < w.P.length; i += 3) L += Math.hypot(w.P[i] - w.P[i - 3], w.P[i + 1] - w.P[i - 2], w.P[i + 2] - w.P[i - 1]); return L / s; };
   const ws = wisps(sb), wlong = ws.filter(w => wl(w) > 0.016).length;
   check("natural beards, built the same way for every beard: short wisps soften each beard's edges (20 or more, none over 16 mm)", ws.length >= 20 && wisps(lf).length >= 20 && wisps(mc).length >= 20 && !wlong, ws.length + " wisps on the short beard, " + wlong + " too long");
+}
+{ // hair pushed back off the ears: from outside, the top covers the scalp above each ear (inside the hairline)
+  const HD = require("../hair/head.js"), st = M.styleById("pushed_back"), r = M.make(head(st.head), st, LM, "man"), H = r.H, hl = r.style.recipe.hairline, V = r.top.V, F = r.top.F;
+  const hit = (o, d, a, b, c) => { // the ray from o along d meets the triangle
+    const e1 = b.map((x, k) => x - a[k]), e2 = c.map((x, k) => x - a[k]), p = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]], D = e1[0] * p[0] + e1[1] * p[1] + e1[2] * p[2]; if (Math.abs(D) < 1e-14) return false;
+    const t = o.map((x, k) => x - a[k]), u = (t[0] * p[0] + t[1] * p[1] + t[2] * p[2]) / D; if (u < -1e-6 || u > 1 + 1e-6) return false;
+    const q = [t[1] * e1[2] - t[2] * e1[1], t[2] * e1[0] - t[0] * e1[2], t[0] * e1[1] - t[1] * e1[0]], v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / D; return v >= -1e-6 && u + v <= 1 + 1e-6 && (e2[0] * q[0] + e2[1] * q[1] + e2[2] * q[2]) / D > 0;
+  };
+  let bare = 0, n = 0;
+  for (const side of [-1, 1]) for (let az = 70; az <= 115; az += 1.5) for (let up = 3.5; up <= 12; up += 1.5) {
+    const u = HD.knotDir(az, HD.hairlineThr(az, hl.kind, hl) + up, side); if (H.margin(H.C.map((x, k) => x + u[k]), hl.kind, hl) < 3) continue; n++;
+    let on = false; for (let t = 0; t < F.length && !on; t += 3) on = hit([...H.C], u, ...[0, 1, 2].map(k => [V[F[t + k] * 3], V[F[t + k] * 3 + 1], V[F[t + k] * 3 + 2]])); if (!on) bare++;
+  }
+  check("hair pushed back off the ears leaves no bare patch above them (at least 97% of the scalp there under the top)", n > 200 && bare / n < 0.03, bare + " of " + n + " places bare");
 }
 { // the same recipe and seed give the same hair: made again, the same print
   const s = asApproved(M.styleById("long_side_braid")), again = M.fingerprint(M.glb(M.make(head(A[s.id].head), s, LM, "woman")));

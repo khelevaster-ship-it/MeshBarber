@@ -13,6 +13,9 @@ const BREAKS = {
   decopen: "thinning lets the outline of a clump move (open edges not held)",
   decstray: "thinning may take the surface away from the cast hair (a curved card or a fall straightens into a flat panel)",
   edgefalls: "every solid's edge laid onto the hairline, the falls' too (a fall's free edge pulled up into a panel)",
+  cardsteps: "the top's cards left with their square ends over the hairline (the forehead's edge in steps)",
+  fringetrim: "a fringe trimmed to the hairline too (the short mop loses the hair over its forehead)",
+  polenormal: "a bun core's pole points left with no normal (a black patch on the bun)",
   dropfirst: "cards over the budget dropped from the first made on (one side of the head bare, the other full)",
   crowdshare: "the solids given only their share of the budget by triangle count (buns and clumps crushed to make room for cards)",
 };
@@ -23,6 +26,9 @@ const G = require("../glb_core.js"), M = require("../hair/maker.js"), HC = requi
 const CR = require("../hair/crowd.js"), CA = require("../hair/cards.js"), EX = require("../hair/export.js"), HD = require("../hair/head.js"), LM = HC.LM, D = path.join(__dirname, "data");
 const read = f => { const b = fs.readFileSync(path.join(D, f)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
 const HEADS = { man: "h01_offline_head.f32", woman: "hair/h02.f32", girl: "hair/h04.f32", boy: "hair/h04.f32" };
+
+// where a part's points should be laid before thinning, said here on its own: the top's solid and cards on the hairline, all else as made
+const laid = (H, nm, V, F, kind, hl) => (/solid_crown/.test(nm) ? CR.smoothEdge(H, V, F, kind, hl) : /cards_crown/.test(nm) ? CR.trimCards(H, V, F, kind, hl) : V);
 
 // every built-in style, men's with the long beard too
 const runs = [];
@@ -35,6 +41,9 @@ const tris = (ps, beard) => ps.filter(p => /beard/.test(p[0]) === beard).reduce(
 let over = runs.filter(x => tris(x.c.parts, false) > CR.CROWD.hair || tris(x.c.parts, true) > CR.CROWD.beard).map(x => x.name + " " + tris(x.c.parts, false) + "/" + tris(x.c.parts, true));
 check("every style's crowd level within 3,000 triangles of hair and 800 of beard, made in under 2 s", !over.length && runs.every(x => x.ms < 2000), over.slice(0, 3).join("; ") || "most " + Math.max(...runs.map(x => tris(x.c.parts, false))) + " / " + Math.max(...runs.map(x => tris(x.c.parts, true))) + ", slowest " + Math.max(...runs.map(x => x.ms)) + " ms");
 check("the crowd level has no cut-outs: no strand picture coordinates on any part", runs.every(x => x.c.parts.every(p => !p[3].uv)));
+
+let dull = 0; for (const x of runs) for (const [, V, , e] of x.c.parts) for (let i = 0; i < V.length; i += 3) if (!(Math.abs(Math.hypot(e.N[i], e.N[i + 1], e.N[i + 2]) - 1) < 1e-3)) dull++;
+check("every crowd point has a full normal (one without draws a black patch)", dull === 0, dull + " without");
 
 // the same weights: every kept point carries the cast point's own bones and weights
 let wbad = 0;
@@ -59,6 +68,26 @@ for (const x of runs) {
   });
 }
 check("the top's edge lies along the hairline in the crowd level (within 2 degrees, about 3 mm; over the ear, where the line wraps the ear, within 3; the cast's stepped edge, hidden under its cards, is off by up to its steps)", worst < 2 && earWorst < 3 && cast > 2, "crowd " + worst.toFixed(2) + " degrees (over the ear " + earWorst.toFixed(2) + "), cast solid " + cast.toFixed(1));
+
+// the top's cards end on the hairline too: no point of their triangles (corners, sides, middle) lies far outside it,
+// but a fringe that hangs past it on purpose keeps its length
+{
+  let out = 0, at = "", ear = 0, was = 0, fringe = 0, short = 0, shortAt = "";
+  for (const x of runs) {
+    const hl = x.r.style.recipe.hairline, H = x.r.H, adj = { front: +hl.front || 0, temples: +hl.temples || 0, sideburn: +hl.sideburn || 0, behind_ears: +hl.behind_ears || 0, nape: +hl.nape || 0 };
+    x.c.parts.forEach((p, i) => {
+      if (!/crowd_crown_cards/.test(p[0])) return; const [, V0, F0] = x.parts.find(q => q[0] === x.c.from[i]), n = V0.length / 3, m0 = H.margins(V0, hl.kind, adj);
+      const par = Int32Array.from({ length: n }, (_, j) => j), f = z => { while (par[z] !== z) z = par[z] = par[par[z]]; return z; }; for (let t = 0; t < F0.length; t += 3) { par[f(F0[t])] = f(F0[t + 1]); par[f(F0[t + 1])] = f(F0[t + 2]); }
+      const low = new Float64Array(n).fill(Infinity); for (let j = 0; j < n; j++) low[f(j)] = Math.min(low[f(j)], m0[j]);
+      const [, V, F] = p, keep = x.c.keep[i], P = v => [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]], m1 = H.margins(V, hl.kind, adj), low1 = new Map();
+      m1.forEach((m, j) => { const r = f(keep[j]); low1.set(r, Math.min(low1.has(r) ? low1.get(r) : Infinity, m)); });
+      for (const [r, m] of low1) if (low[r] < -CR.FRINGE_DEG) { fringe++; if (m - low[r] > short) { short = m - low[r]; shortAt = x.name; } } else was = Math.max(was, -low[r]);
+      for (let t = 0; t < F.length; t += 3) { if (low[f(keep[F[t]])] < -CR.FRINGE_DEG) continue; const q = [0, 1, 2].map(k => P(F[t + k])), mid = (a, b) => a.map((v, k) => (v + b[k]) / 2);
+        for (const pt of [...q, mid(q[0], q[1]), mid(q[1], q[2]), mid(q[2], q[0]), [0, 1, 2].map(k => (q[0][k] + q[1][k] + q[2][k]) / 3)]) { const m = -H.margin(pt, hl.kind, adj), [az] = HD.azEl(...[0, 1, 2].map(k => pt[k] - H.C[k])); if (az > 78 && az < 125) ear = Math.max(ear, m); else if (m > out) { out = m; at = x.name; } } }
+    });
+  }
+  check("the top's cards end on the hairline in the crowd level (within 1.5 degrees, about 2 mm, outside it; over the ear, where the line bends sharply, within 4), and a fringe keeps its length (within 4 degrees)", out < 1.5 && ear < 4 && was > 4 && fringe > 10 && short < 4, "crowd " + out.toFixed(2) + " degrees (" + at + "; over the ear " + ear.toFixed(2) + "), the cast's square ends " + was.toFixed(1) + "; " + fringe + " fringe cards, shortest by " + short.toFixed(1) + (shortAt ? " (" + shortAt + ")" : ""));
+}
 
 // the shade: cards made solid take the strand picture's average shade, measured from the picture
 {
@@ -86,7 +115,7 @@ for (const x of runs) x.c.parts.forEach((p, i) => {
   if (!/solid/.test(p[0])) return;
   const k = x.parts.findIndex(q => q[0] === x.c.from[i]), [, V0, F0] = x.parts[k], e0 = CR.edgePoints(F0, V0.length / 3), e1 = CR.edgePoints(F, n), E = [];
   for (let t = 0; t < F.length; t += 3) for (let q = 0; q < 3; q++) { const a = F[t + q], b = F[t + (q + 1) % 3], key = a < b ? a * n + b : b * n + a; if (cnt.get(key) === 1) E.push([a, b]); }
-  const smooth = /solid_crown/.test(x.c.from[i]) ? CR.smoothEdge(x.r.H, V0, F0, x.r.style.recipe.hairline.kind, x.r.style.recipe.hairline) : V0; // (the top's hairline edge moves on purpose: measured from where it was laid)
+  const smooth = laid(x.r.H, x.c.from[i], V0, F0, x.r.style.recipe.hairline.kind, x.r.style.recipe.hairline); // (the top's hairline edge moves on purpose: measured from where it was laid)
   for (let v = 0; v < V0.length / 3; v++) {
     if (!e0[v]) continue; const P = [smooth[v * 3], smooth[v * 3 + 1], smooth[v * 3 + 2]]; let best = Infinity;
     for (const [a, b] of E) { const A = [V[a * 3], V[a * 3 + 1], V[a * 3 + 2]], B = [V[b * 3], V[b * 3 + 1], V[b * 3 + 2]], d = B.map((z, q) => z - A[q]), L = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], s = L > 0 ? Math.max(0, Math.min(1, ((P[0] - A[0]) * d[0] + (P[1] - A[1]) * d[1] + (P[2] - A[2]) * d[2]) / L)) : 0; best = Math.min(best, Math.hypot(...[0, 1, 2].map(q => P[q] - A[q] - s * d[q]))); }
@@ -97,13 +126,13 @@ check("thinning turns over under 1% of the solids' triangles (facing against the
 check("thinning keeps each clump's outline in place (every open-edge point within 8 mm of the thinned outline, at 3,000 triangles)", drift < 0.008, (drift * 1000).toFixed(1) + " mm (" + driftAt + ")");
 
 // no panels: every crowd triangle (its middle and its sides' middles) lies within the thinning's stray of the cast part
-// it came from (the top's solid measured from where its hairline edge was laid), and each card part keeps its cards
+// it came from (the top measured from where its hairline edge was laid), and each card part keeps its cards
 // spread (dropped cards in runs no longer than an even spread needs, plus one)
 {
   const D = require("../hair/decimate.js"); let worst = 0, at = "", spread = 0, spreadAt = "";
   for (const x of runs) x.c.parts.forEach((p, i) => {
     const k = x.parts.findIndex(q => q[0] === x.c.from[i]), [nm0, V00, F0] = x.parts[k], hl = x.r.style.recipe.hairline;
-    const V0 = /solid_crown/.test(nm0) && !/beard/.test(nm0) ? CR.smoothEdge(x.r.H, V00, F0, hl.kind, hl) : V00, cell = 0.01, grid = new Map(), P = (A, v) => [A[v * 3], A[v * 3 + 1], A[v * 3 + 2]];
+    const V0 = laid(x.r.H, nm0, V00, F0, hl.kind, hl), cell = 0.01, grid = new Map(), P = (A, v) => [A[v * 3], A[v * 3 + 1], A[v * 3 + 2]];
     for (let t = 0; t < F0.length; t += 3) { const T = [P(V0, F0[t]), P(V0, F0[t + 1]), P(V0, F0[t + 2])], lo = [0, 1, 2].map(c => Math.floor((Math.min(T[0][c], T[1][c], T[2][c]) - 0.006) / cell)), hi = [0, 1, 2].map(c => Math.floor((Math.max(T[0][c], T[1][c], T[2][c]) + 0.006) / cell));
       for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let c = lo[2]; c <= hi[2]; c++) { const key = a + "," + b + "," + c; if (!grid.has(key)) grid.set(key, []); grid.get(key).push(T); } }
     const [, V, F] = p;

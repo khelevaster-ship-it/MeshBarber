@@ -33,6 +33,7 @@
     <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20c0-6 1-9 3-11M10 21c0-5 .5-8 2-10M14 21c0-5-.5-8-2-10M18 20c0-6-1-9-3-11M5 12a7 7 0 0 1 14 0"/></svg><span>MeshBarber</span></div>
     <a class="sister" href="https://khelevaster-ship-it.github.io/Meshshears/" target="_blank" rel="noopener" title="Step one: cut a fused model into separate pieces with MeshShears">Cut: MeshShears ↗</a>
     <a class="sister" href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener" title="Step two: dress a body with the pieces and export dressed.glb with MeshTailor">Dress: MeshTailor ↗</a>
+    <a class="sister" href="https://khelevaster-ship-it.github.io/MeshGrip/" target="_blank" rel="noopener" title="Step three: put things in a figure's hands with MeshGrip">Hold: MeshGrip ↗</a>
     <div class="figpick">
       <button id="openModel" class="ghost" title="Open a dressed figure (.glb from MeshTailor), or drop it on the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Open a figure</span></button>
       <span id="modelInfo" class="sub"></span>
@@ -72,9 +73,10 @@
       <h2 id="guideTitle">How it works</h2>
       <ol>
         <li><b>Open a dressed figure</b>: the dressed.glb you export from MeshTailor, on a MakeHuman body (or one made with New body). MeshBarber checks it has the game skeleton and finds the head: the brow, crown, nape, chin and ears.</li>
-        <li><b>The scalp lights up</b> for the hairline you pick: Full, High, Receded or Horseshoe (thinning on top). Hair will grow only inside it.</li>
+        <li><b>The scalp lights up</b> for the hairline you pick: Full, High, Receded or Horseshoe (thinning on top). Hair grows only inside it.</li>
         <li>If hair cannot go on the figure, the card says why and how to fix it in MeshTailor.</li>
-        <li><b>Coming next</b>: the hair itself (stage 2), solid clumps of locks, buns, braids and tails, tied to the head so they follow it; then every head shape, the export for game engines, swinging hair and your own styles.</li>
+        <li><b>Say who it is and pick a style</b>: each style is offered only to the people it is for. Then change its length, volume, parting and colour, or draw new locks in one area. Men can have a beard.</li>
+        <li><b>Play the swing</b> to see the hair move, then <b>export</b>: the figure with its hair, the hair alone, or a light crowd version for a game.</li>
       </ol>
       <button id="guideOk" class="primary">Got it</button>
     </div>

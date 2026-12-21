@@ -1,14 +1,13 @@
-<p align="center"><img src="docs/img/stage1_scalp.png" width="800" alt="MeshBarber with Tobb, a figure dressed in MeshTailor, opened. The scalp is lit in blue for the Full hairline, with the brow, crown, chin and ears marked, and the card says: the game skeleton, and MakeHuman's head, 22.3 cm chin to crown."></p>
+<p align="center"><img src="docs/img/page.jpg" width="800" alt="MeshBarber with Tobb, a character from our game, wearing Top knot and tail; the cards on the right pick the hairline, who the figure is and the style."></p>
 
 <p align="center">A browser tool that grows hair and beards on a 3D character's head, tied to the head so they follow it.<br>The fourth tool after <a href="https://github.com/khelevaster-ship-it/Meshshears">MeshShears</a> (cut), <a href="https://github.com/khelevaster-ship-it/MeshTailor">MeshTailor</a> (dress) and <a href="https://github.com/khelevaster-ship-it/MeshGrip">MeshGrip</a> (hold).</p>
 
-<p align="center"><img src="https://img.shields.io/badge/version-0.2%20stage%202-39c5cf" alt="Version 0.2, stage 2"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
+<p align="center"><img src="https://img.shields.io/badge/version-1.0-39c5cf" alt="Version 1.0"> <img src="https://img.shields.io/badge/checks-proven%20by%20breaking-39c5cf" alt="Every check proven by breaking its feature"> <img src="https://img.shields.io/badge/runs%20in-your%20browser-8b949e" alt="Runs in your browser"> <img src="https://img.shields.io/badge/uploads-none-8b949e" alt="Your model is never uploaded"> <img src="https://img.shields.io/badge/licence-MIT-8b949e" alt="MIT licence"></p>
 
 > [!NOTE]
-> **Being built, and AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and
-> judging the results by eye. This is stage 2 of 8 (plan: [docs/plan.md](docs/plan.md)): the page opens a figure,
-> finds its head and grows one of four built-in styles on it. The hair maker made our game's approved hair offline;
-> it now runs in the browser and makes the same hair.
+> **AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and judging the
+> results by eye. The hair maker made our game's approved hair offline; it now runs in the browser and makes the same
+> hair. How it was built: [docs/plan.md](docs/plan.md).
 
 ## Start
 
@@ -20,9 +19,7 @@ our game, dressed in MeshTailor.
 
 ## What it does
 
-<p align="center"><img src="docs/img/stage2_hair.png" width="800" alt="Tobb with Top knot and tail grown on his own head in the page; the Hair card lists the four built-in styles."></p>
-
-Now (stages 1 and 2):
+<p align="center"><img src="docs/img/styles.jpg" width="800" alt="Six of the men's styles on the same head: rough crop, shoulder length pushed back, tail at the nape, long back braid, locks, and thinning with long locks and a beard."></p>
 
 - Reads the figure's own bytes, with all **eight** bone weights a point. The file is only read; nothing in it is changed.
 - Finds **MakeHuman's head** (a body of 13,380 points: a MakeHuman or MPFB body, or MeshTailor's **New body**) on the
@@ -30,8 +27,10 @@ Now (stages 1 and 2):
   brow, crown, nape, chin, front hairline and ears, and the scalp for each hairline step.
 - Lights up the scalp for the hairline you pick: **Full**, **High**, **Receded** or **Horseshoe** (bald on top).
 - Reads the front from the head itself and up from the file, so a figure turned any way, or in centimetres, works.
-- Grows hair on the figure's own head: **Long and loose with a side braid**, **Two buns and braids**, **Top knot
-  and tail**, **Thinning with long locks** (with a beard). The hair is solid pieces (locks, buns, braids, tails, the
+- Grows hair on the figure's own head, in **13 styles**: for men **Top knot and tail** (boys too),
+  **Thinning with long locks**, **Rough crop**, **Shoulder length, pushed back**, **Tail at the nape** and **Long back
+  braid**; for women **Long and loose with a side braid** and **Two buns and braids** (girls too), **Two braids**,
+  **Low knot** and **Many small braids**; **Locks** for men and women; **Short mop** for boys; and three beards for men. The hair is solid pieces (locks, buns, braids, tails, the
   top) and strand cards (strips with a picture of strands, cut out), within 12,000 triangles. The maker measures what
   it made (how well the top is covered, how far the temple hair stands off, the moustache's middle, the back's fill,
   the triangle count) and rebuilds from the same seed until it fits; the card says what it fitted, in plain words.
@@ -72,7 +71,8 @@ Now (stages 1 and 2):
   the strand picture's average shade, thinned to at most 3,000 triangles of hair and 800 of beard (the clumps keep up
   to 60% of that). Thinning never takes the surface more than 4 mm off the full hair (so a curved card never
   straightens into a flat panel); where that leaves too many triangles, whole cards go, evenly spread. The same hair
-  bones and the same weights (every kept point is one of the hair's own), the top's edge laid along the hairline. **Crowd version** in the Export card saves it (with its swing hand-off); **Show the crowd
+  bones and the same weights (every kept point is one of the hair's own), the top's edge laid along the hairline (a fringe
+  that hangs past it keeps its length). **Crowd version** in the Export card saves it (with its swing hand-off); **Show the crowd
   version** shows it on the figure.
 
 - **Your own style**: change any style's length (10 cm shorter to 15 cm longer), volume (70 to 140%) and colour
@@ -81,7 +81,7 @@ Now (stages 1 and 2):
   the rest stays exactly as it was. Save the changes as a small style file and open it again on any figure it suits;
   a file that breaks the rules (a woman's style for a man, a beard on a woman or a child) is refused.
 
-Coming: the release (8).
+Coming after 1.0: Mixamo, AccuRIG and VRM skeletons, then headwear.
 
 ## Proof
 
@@ -91,13 +91,15 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Checks | Run | Result |
 |---|---|---|
 | The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
-| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, kept in the browser, a phone, the export buttons, the Swing card | `node test/page_checks.js` (Playwright) | 39 pass; 22 breaks each fail |
+| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, kept in the browser, a phone, the export buttons, the Swing card | `node test/page_checks.js` (Playwright) | 45 pass; 28 breaks each fail |
 | Every head (stage 4): every style on 20 heads of known sex and age (the cast, men, women, boys and girls of 10 and 15, elders, a two-year-old, the widest and narrowest heads), each wearing only its own styles and every man each beard: budget, time, the top covered, the neck filled, nothing through an ear or hanging sideways | `node test/sweep_checks.js` | 7 pass; 3 breaks each fail |
 | The export (stage 5): the hair bones on every style (at most 16, hair_root first, at most four chains of loose locks, a beard one chain, the cast as approved for movement, braids and tails from their tie, none for short hair), weights (on the head above the hang lines, blended, whole pieces on their own strand's chain, the back's halves sharing its middle), the figure's file untouched, the hair-only file, the hair at rest exactly where it was made; then Blender (the `bpy` module or Blender itself): one skeleton, the hair at rest, the head turned, each chain swung, Blender's own export | `node test/export_checks.js` | 50 pass; 25 breaks each fail |
-| The swing (stage 6): the approved C++ core's own numbers (`tools/make_spring_ref.sh`, gcc and clang agree), the approved settings per chain, the made shape kept at rest, the hair swings, never deep in the body, settles, the same at 30 or 144 frames a second, the same at home, the antipode and near a pole, the same every time | `node test/swing_checks.js` | 9 pass; 6 breaks each fail |
+| Your own style: length, volume, colour, parting, new locks in one area, the style file | `node test/own_checks.js` | 18 pass; 12 breaks each fail |
+| The crowd version: budget, same bones and weights, outline, hairline, shade, no flat panels, the file | `node test/crowd_checks.js` | 14 pass; 13 breaks each fail |
+| The swing (stage 6): the approved C++ core's own numbers (`tools/make_spring_ref.sh`, gcc and clang agree), the approved settings per chain, the made shape kept at rest, the hair swings, never deep in the body, settles, the same at 30 or 144 frames a second, the same at home, the antipode and near a pole, the same every time | `node test/swing_checks.js` | 11 pass; 6 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
-| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join); three beards, grown naturally (curved neckline, no chin lump, uneven ends, soft edge wisps) | `node test/hair_checks.js` | 92 pass; 72 breaks each fail |
+| The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join); three beards, grown naturally (curved neckline, no chin lump, uneven ends, soft edge wisps) | `node test/hair_checks.js` | 93 pass; 73 breaks each fail |
 
 Rules added after the approval (the braid on top; the side braid's pointed tip) are held off when a style is compared with its approved version, and
 each has its own check. How close is "the same"? Each style is checked by the fingerprint the approved hair is recorded by (every mesh's

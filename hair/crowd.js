@@ -5,14 +5,15 @@
 // hair's own points.
 //   crowd(res, parts, weights) -> { parts, weights }   (parts as glb_out.hairParts gives them, in the hair's frame)
 // The top's solid is cut from the head's triangles, so its edge steps along the hairline; under the cards that never
-// shows, alone it would. So each solid's edge points near the hairline are first laid onto the hairline itself.
+// shows, alone it would. So its edge points near the hairline are first laid onto the hairline itself; and the top's
+// cards, whose square ends the strand picture fades out in the cast hair, are trimmed to the same line.
 "use strict";
 (function crowdSource(root) {
   const NODE = typeof module !== "undefined" && module.exports;
   const req = (p, g) => (NODE ? require(p) : root[g]);
   const D = req("./decimate.js", "MeshBarberDecimate"), HD = req("./head.js", "MeshBarberHead");
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
-  const CROWD = { hair: 3000, beard: 800 }, EDGE_DEG = 8, ON_LINE_DEG = 0.5;
+  const CROWD = { hair: 3000, beard: 800 }, EDGE_DEG = 8, ON_LINE_DEG = 0.5, FRINGE_DEG = 12;
   // a card made solid takes the strand picture's average shade where it is drawn (its texels kept by the cut-out,
   // in linear light; test/crowd_checks.js measures it from the picture), so the crowd hair is as dark as the cast's
   const CARD_SHADE = 0.574, CROWD_SOLID = 0.6;
@@ -42,6 +43,44 @@
     }
     return out;
   }
+  // the top's cards trimmed to the hairline: every point outside it goes to the nearest place on it, keeping its height
+  // off the skin. A card that reaches more than FRINGE_DEG past the line hangs over the face on purpose (a fringe) and stays
+  function trimCards(H, V, F, kind, adj) {
+    const n = V.length / 3, out = Float64Array.from(V); if (BRK === "cardsteps") return out;
+    const mg = H.margins(V, kind, adj), p = Int32Array.from({ length: n }, (_, i) => i), f = x => { while (p[x] !== x) x = p[x] = p[p[x]]; return x; };
+    for (let t = 0; t < F.length; t += 3) { p[f(F[t])] = f(F[t + 1]); p[f(F[t + 1])] = f(F[t + 2]); }
+    const low = new Float64Array(n).fill(Infinity); for (let i = 0; i < n; i++) low[f(i)] = Math.min(low[f(i)], mg[i]);
+    const line = H.curve(kind, adj);
+    for (let i = 0; i < n; i++) {
+      if (mg[i] >= ON_LINE_DEG || (low[f(i)] < -FRINGE_DEG && BRK !== "fringetrim")) continue;
+      const q = [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]], d = q.map((x, k) => x - H.C[k]), l = Math.hypot(...d), u = d.map(x => x / l);
+      const s = H.onSkin(u, 0), h = Math.hypot(q[0] - s[0], q[1] - s[1], q[2] - s[2]), az = -180 + line.nearest(u[0], u[1], u[2])[1] * 0.25, a = Math.abs(az);
+      const r = H.onSkin(HD.knotDir(a, HD.hairlineThr(a, kind, adj) + ON_LINE_DEG, az < 0 ? -1 : 1), h);
+      out[i * 3] = r[0]; out[i * 3 + 1] = r[1]; out[i * 3 + 2] = r[2];
+    }
+    return out;
+  }
+  // where a part's points are before thinning: only the top's solid and cards have an edge along the hairline (a fall's
+  // edge hangs free: laid onto the hairline it would be pulled up into a panel)
+  function laid(H, nm, V, F, kind, adj) {
+    if (/solid_crown/.test(nm) || (BRK === "edgefalls" && /solid/.test(nm) && !isBeard(nm))) return smoothEdge(H, V, F, kind, adj);
+    return /cards_crown/.test(nm) ? trimCards(H, V, F, kind, adj) : Float64Array.from(V);
+  }
+  // the points' normals, with none left empty: a bun core's pole is a ring of points in one place whose own triangles
+  // are empty, so some have no normal (never seen in the cast hair, but thinning may stretch a real triangle from one,
+  // which then draws black); such a point takes the normals of the points at its place, or else of its neighbours
+  function fullNormals(V, F, N0) {
+    const n = V.length / 3, out = Float64Array.from(N0), len = i => Math.hypot(N0[i * 3], N0[i * 3 + 1], N0[i * 3 + 2]), empty = []; for (let i = 0; i < n; i++) if (!(len(i) > 0.5)) empty.push(i);
+    if (!empty.length || BRK === "polenormal") return out;
+    const place = i => [0, 1, 2].map(k => Math.round(V[i * 3 + k] * 1e6)).join(), at = new Map(); for (let i = 0; i < n; i++) { const k = place(i); if (!at.has(k)) at.set(k, []); at.get(k).push(i); }
+    for (const i of empty) {
+      const near = new Set(at.get(place(i))); for (const wider of [false, true]) {
+        if (wider) for (let t = 0; t < F.length; t += 3) if (near.has(F[t]) || near.has(F[t + 1]) || near.has(F[t + 2])) for (let k = 0; k < 3; k++) near.add(F[t + k]);
+        const s = [0, 1, 2].map(k => { let v = 0; for (const j of near) if (len(j) > 0.5) v += N0[j * 3 + k]; return v; }), l = Math.hypot(...s); if (l > 1e-6) { for (let k = 0; k < 3; k++) out[i * 3 + k] = s[k] / l; break; }
+      }
+    }
+    return out;
+  }
   const take = (A, keep, w) => { const o = new A.constructor(keep.length * w); keep.forEach((v, i) => { for (let k = 0; k < w; k++) o[i * w + k] = A[v * w + k]; }); return o; };
 
   function crowd(res, parts, weights) {
@@ -62,12 +101,11 @@
     }
     function thin(group, target, sort, cards) {
       if (!group.length) return 0;
-      // only the top's solid has an edge along the hairline (a fall's edge hangs free: laid onto the hairline it would
-      // be pulled up into a panel)
-      const Vs = group.map(([[nm, V, F]]) => (sort === "hair" && (/solid_crown/.test(nm) || (BRK === "edgefalls" && /solid/.test(nm))) ? smoothEdge(H, V, F, kind, adj) : Float64Array.from(V)));
+      const Vs = group.map(([[nm, V, F]]) => laid(H, nm, V, F, kind, adj));
+      const Ns = group.map(([[, V, F, e]]) => fullNormals(V, F, e.N));
       const base = []; let nv = 0, nf = 0; for (const [[, V, F]] of group) { base.push(nv); nv += V.length / 3; nf += F.length / 3; }
       const VA = new Float64Array(nv * 3), NA = new Float64Array(nv * 3), FA = new Int32Array(nf * 3); let fo = 0;
-      group.forEach(([[, , F, e]], g) => { VA.set(Vs[g], base[g] * 3); NA.set(e.N, base[g] * 3); for (let t = 0; t < F.length; t++) FA[fo++] = F[t] + base[g]; });
+      group.forEach(([[, , F]], g) => { VA.set(Vs[g], base[g] * 3); NA.set(Ns[g], base[g] * 3); for (let t = 0; t < F.length; t++) FA[fo++] = F[t] + base[g]; });
       const d = nf > target ? D.decimate(VA, FA, target, NA, STRAY * H.scale) : { keep: Int32Array.from({ length: nv }, (_, i) => i), F: FA };
       if (cards && d.F.length / 3 > target) dropCards(d, target);
       group.forEach(([[nm, V, , e], w], g) => {
@@ -75,7 +113,7 @@
         for (let i = 0; i < d.keep.length; i++) { const v = d.keep[i]; if (v >= lo && v < hi) { at.set(i, ks.length); ks.push(v - lo); } }
         const fl = []; for (let t = 0; t < d.F.length; t += 3) { const a0 = d.F[t]; if (at.has(a0)) fl.push(at.get(a0), at.get(d.F[t + 1]), at.get(d.F[t + 2])); }
         if (!fl.length) return; const keep = Int32Array.from(ks), Fp = Int32Array.from(fl);
-        const e2 = { N: take(e.N, keep, 3), C: take(e.C, keep, 3), R: e.R ? take(e.R, keep, 1) : e.R };
+        const e2 = { N: take(Ns[g], keep, 3), C: take(e.C, keep, 3), R: e.R ? take(e.R, keep, 1) : e.R };
         if (e.uv && BRK !== "crowdshade") for (let k = 0; k < e2.C.length; k++) e2.C[k] *= CARD_SHADE;
         out.parts.push([nm.replace(/^hair_(solid|cards)_(.*)$/, "hair_crowd_$2_$1"), take(Vs[g], keep, 3), Fp, e2]);
         out.weights.push({ J: take(w.J, keep, 4), W: take(w.W, keep, 4) }); out.keep.push(keep); out.from.push(nm);
@@ -101,7 +139,7 @@
     return out;
   }
 
-  const api = { CROWD, CARD_SHADE, STRAY, crowd, smoothEdge, edgePoints };
+  const api = { CROWD, CARD_SHADE, STRAY, FRINGE_DEG, crowd, smoothEdge, trimCards, edgePoints };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberCrowd = api;
 })(typeof window !== "undefined" ? window : null);

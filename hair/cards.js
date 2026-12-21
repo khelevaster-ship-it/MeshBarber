@@ -26,6 +26,7 @@
     ["centre_v", st => st.locks.on && st.hairline.kind === "full", { center_v: true }, "loose hair with a full hairline: a soft centre-part V pinched 2.5 mm"],
     ["tied_top", st => !st.locks.on, TIED_TOP, "no loose locks over the top (tied up or short): wider, denser top cards lying on the top, a smooth hairline"],
     ["receded_top", st => st.hairline.kind !== "full", { cap_density: 0.8, crown_iso: true, cap_hug: 0.004 }, "a receded hairline leaves a smaller top: denser top cards, the hairline cut smooth, temple cards held to the top"],
+    ["swept_top", st => st.locks.on && !!st.locks.from, { crown_iso: true }, "loose hair pushed back off the ears: no lock hangs over the scalp above the ear, so the top is cut along the hairline and reaches it there (it stopped short, leaving a bare patch)"],
     ["thin_locks", st => st.locks.on && st.body.thickness < 0.9, { lock_spacing: 1.5, fan: 0.5 }, "thin loose hair: locks closer together and the back fanned off the neck"],
     ["two_bun_part", st => (st.buns || []).length >= 2, { cap_root_back: 0.012 }, "hair parted to two buns: top cards start 12 mm behind the part, so no bare stripe"],
     ["top_knot", st => (st.buns || []).some(b => (b.up || 0) >= 55), { bun_hug: 0.12, bun_every: 1, bun_widen: 2.0, bun_cross: 8 }, "a knot high on the crown: cards laid on the bun core, crossed cards over its top"],
