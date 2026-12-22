@@ -20,7 +20,7 @@ if (!WT.isMainThread) {
   jobs.forEach((j, i) => {
     if (i % WORKERS !== WT.workerData) return; const V = Q.read(Q.CAST[String(j.h.from).replace("cast ", "")] || path.join("sweep", j.h.id + ".f32")), r = M.make(V, j.id, Q.LM, j.who, j.bd, { look: "falling" });
     const parts = GO.hairParts(r.H, r).filter(p => p[3]), R = RIG.rig(r, parts), c = CR.level(r, parts, R), tri = b => c.parts.filter(p => /beard/.test(p[0]) === b).reduce((a, p) => a + p[2].length / 3, 0), t = Q.through(r), g = Q.gravity(r), f = Q.face(r), b = Q.braids(r), bare = j.bd === "none" ? Q.bare(r, 2500) : { share: 0, wide: 0 };
-    rows.push({ head: j.h.name, who: j.who, id: j.id, name: j.name, bd: j.bd, tris: [r.headTris, r.beardTris, tri(false), tri(true)], bones: R.bones.length, ms: r.ms, skin: t.skin, ear: t.ear, air: g.air, off: g.off, eyes: f.eyes, fringe: f.fringe, lips: f.lips, chest: f.chest, over: Math.max(0, ...b.map(x => x.over)), down: Math.max(0, ...b.map(x => x.down)), reach: Math.min(9, ...b.map(x => x.reach)), share: bare.share, wide: bare.wide, corner: j.bd === "none" ? 0 : Q.corners(r, 0.01) });
+    rows.push({ head: j.h.name, who: j.who, id: j.id, name: j.name, bd: j.bd, tris: [r.headTris, r.beardTris, tri(false), tri(true)], bones: R.bones.length, ms: r.ms, skin: t.skin, ear: t.ear, air: g.air, off: g.off, eyes: f.eyes, fringe: f.fringe, lips: f.lips, chest: f.chest, nape: f.nape, over: Math.max(0, ...b.map(x => x.over)), down: Math.max(0, ...b.map(x => x.down)), reach: Math.min(9, ...b.map(x => x.reach)), share: bare.share, wide: bare.wide, corner: j.bd === "none" ? 0 : Q.corners(r, 0.01) });
   });
   WT.parentPort.postMessage(rows); return;
 }
@@ -33,7 +33,7 @@ Promise.all(Array.from({ length: WORKERS }, (_, k) => new Promise((res, rej) => 
   rule("no hair in the skin", r => r.skin, r => r.skin, "");
   rule("no hair through an ear", r => r.ear, r => r.ear, "");
   rule("nothing defies gravity or stands off beside an ear (within 28 mm of its edge)", r => r.air || r.off > 0.028, r => r.air + ", " + mm(r.off), "most " + mm(most(r => r.off)));
-  rule("no hair in front of an eye, every fringe above the brows, no beard across the lips or rooted on the chest", r => r.eyes || r.fringe < 0 || r.lips || r.chest, r => [r.eyes, mm(r.fringe), r.lips, r.chest].join(", "), "");
+  rule("no hair in front of an eye, every fringe above the brows, no beard across the lips or rooted on the chest or the back of the neck", r => r.eyes || r.fringe < 0 || r.lips || r.chest || r.nape, r => [r.eyes, mm(r.fringe), r.lips, r.chest, r.nape].join(", "), "");
   rule("every braid on top of the loose hair, its pointed tip hanging", r => r.over > 0.1 || r.down > 41 || r.reach < 0.02, r => (100 * r.over).toFixed(0) + "% " + r.down.toFixed(0) + " deg", "");
   rule("no bare scalp (no bare place more than about 14 mm from its nearest strand; over 95% of it covered, 88% with a parting or rope locks, a short cut's tufts 73%)", r => r.wide > 0.0145 || r.share > (r.id === "rough_crop" ? 0.27 : ["buns_braids", "two_braids", "small_braids", "rope_locks"].includes(r.id) ? 0.12 : 0.05), r => (100 * r.share).toFixed(0) + "% " + mm(r.wide), "widest " + mm(most(r => r.wide)));
   rule("no bare skin in a beard beside the corners of the mouth", r => r.corner > 0.01, r => (100 * r.corner).toFixed(1) + "%", "");

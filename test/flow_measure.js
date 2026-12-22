@@ -92,14 +92,14 @@ function braids(r) {
 }
 
 // hair in front of the eyes; the lowest hair over the forehead, above the brow; how far in front of the ears loose hair
-// hangs between the eyes and the chin; a beard's hairs across the mouth, and rooted below the chin (on the neck or chest);
+// hangs between the eyes and the chin; a beard's hairs across the mouth, rooted below the chin (on the neck or chest), or rooted behind the ears;
 // hairs that turn more than 70 degrees within 2 cm (all lengths metres at the cast's size)
 function face(r) {
-  const H = r.H, s = H.scale, c = r.cards, V = H.v, out = { eyes: 0, lips: 0, fringe: Infinity, chest: 0, cheek: -Infinity, bend: 0 }, box = I => { const lo = [Infinity, Infinity, Infinity], hi = lo.map(x => -x); for (const i of I) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], V[i * 3 + k]); hi[k] = Math.max(hi[k], V[i * 3 + k]); } return [lo, hi]; };
+  const H = r.H, s = H.scale, c = r.cards, V = H.v, out = { eyes: 0, lips: 0, fringe: Infinity, chest: 0, nape: 0, cheek: -Infinity, bend: 0 }, box = I => { const lo = [Infinity, Infinity, Infinity], hi = lo.map(x => -x); for (const i of I) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], V[i * 3 + k]); hi[k] = Math.max(hi[k], V[i * 3 + k]); } return [lo, hi]; };
   const eyes = [box(LM.eye_l), box(LM.eye_r)], brow = row(V, LM.points.brow), chin = row(V, LM.points.chin), inner = Math.max(...eyes.map(([lo, hi]) => Math.max(Math.abs(lo[1] - H.C[1]), Math.abs(hi[1] - H.C[1]))));
   const mouth = LM.mouth, mz = mouth.map(q => V[q * 3 + 2]).sort((a, b) => a - b)[mouth.length >> 1], half = Math.max(...mouth.map(q => Math.abs(V[q * 3 + 1] - H.C[1]))), ear = Math.max(...LM.ear_l.concat(LM.ear_r).map(q => V[q * 3]));
   for (const e of r.rec) {
-    if (e.kind === "beard_shell") continue; const bd = /beard/.test(e.kind), n = e.P.length / 3; let ey = false, lip = false; if (bd && e.P[2] < chin[2] - 0.037 * s) out.chest++;
+    if (e.kind === "beard_shell") continue; const bd = /beard/.test(e.kind), n = e.P.length / 3; let ey = false, lip = false; if (bd && e.P[2] < chin[2] - 0.037 * s) out.chest++; if (bd && e.P[0] < ear - 0.035 * s) out.nape++;
     for (let i = 0; i < n; i++) {
       const p = row(e.P, i), y = Math.abs(p[1] - H.C[1]); if (bd) { if (y < half * 0.8 && Math.abs(p[2] - mz) < 0.003 * s) lip = true; continue; }
       for (const [lo, hi] of eyes) if (p[0] > lo[0] - 0.005 * s && p[1] > lo[1] && p[1] < hi[1] && p[2] > lo[2] && p[2] < hi[2]) ey = true;

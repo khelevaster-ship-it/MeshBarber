@@ -1,7 +1,7 @@
 // Falling hair (hair/flow.js, the way the page makes hair unless told otherwise), on the cast heads: every built-in style
 // on its own head and every beard, looked at the way the owner judges hair. Within the budgets; no bare scalp; nothing in
 // the skin, through an ear or standing off beside one; what hangs hangs; a braid on top of the loose hair with its pointed
-// tip hanging; the eyes, the lips and the face clear; beards never rooted on the chest; the crowd level the same hair.
+// tip hanging; the eyes, the lips and the face clear; beards never rooted on the chest or the back of the neck; the crowd level the same hair.
 // Every measure is made from the finished hair (test/flow_measure.js).   node test/flow_checks.js
 "use strict";
 const { check, done } = require("./check.js");
@@ -18,6 +18,7 @@ const BREAKS = {
   flowface: "loose hair not kept off the face",
   flowlips: "a moustache over the lips",
   flowchest: "a beard's hair rooted on the neck and chest",
+  flownape: "a beard's hair rooted behind the ears, on the back of the neck",
   flowkink: "hairs that double back on themselves kept",
   flowlocks: "neighbouring hairs not drawn together into locks that sway as one",
   flowsame: "other numbers every time (the same style never comes out twice the same)",
@@ -72,6 +73,7 @@ bad = hair.filter(x => x.f.cheek > 0.05); bad = bad.concat(hair.filter(x => x.id
 bad = beards.filter(x => x.f.lips); check("no beard hair across the lips", !bad.length, list(bad, x => x.name + " " + x.f.lips));
 bad = beards.filter(x => (x.m = Q.corners(x.r)) > 0.003); check("no bare skin in a beard beside the corners of the mouth", !bad.length, list(bad, x => x.name + " " + (100 * x.m).toFixed(1) + "% bare") || "most bare " + (100 * most(x => x.m, beards)).toFixed(1) + "%");
 bad = beards.filter(x => x.f.chest); check("no beard hair rooted on the neck's front or the chest", !bad.length, list(bad, x => x.name + " " + x.f.chest));
+bad = beards.filter(x => x.f.nape); check("no beard hair rooted behind the ears or on the back of the neck", !bad.length, list(bad, x => x.name + " " + x.f.nape));
 bad = runs.filter(x => x.f.bend > 0.01 * x.r.rec.length); check("no hair doubles back on itself (turns over 70 degrees within 2 cm: under 1 in 100)", !bad.length, list(bad, x => x.name + " " + x.f.bend + " of " + x.r.rec.length) || "most " + most(x => x.f.bend, runs));
 
 // 9. the same hair every time
