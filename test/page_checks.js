@@ -30,8 +30,8 @@ const EDITS = {
   ownfile: ["app.js", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = f.own;", "S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : \"\"; S.own = {};"],
   ownkeep: ["app.js", "S.own = MK.cleanOwn(w.own);", "S.own = {};"],
   nosidecar: ["app.js", "const side = out.swing ? name.replace(", "const side = false && out.swing ? name.replace("],
-  exportplace: ["hair/export.js", "const at = p => dir(p).map(x => x * u);", "const at = p => dir(p).map(x => x * u + 0.05);"],
-  scalplight: ["app.js", "if (S.showScalp) {", "if (false) {"],
+  exportplace: ["hair/export.js", "p[2] + og[2]]).map(x => x * u);", "p[2] + og[2]]).map(x => x * u + 0.05);"],
+  scalplight: ["app.js", "if (S.showScalp && !S.hair) {", "if (false) {"],
   stepclick: ["app.js", "addEventListener(\"click\", () => setStep(s));", "addEventListener(\"click\", () => {});"],
   refusal: ["app.js", "v.className = \"verdict no\";", "v.className = \"verdict ok\";"],
   marks: ["app.js", "if (S.showMarks) {", "if (false) {"],
@@ -52,7 +52,7 @@ const EDITS = {
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshbarber-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js", "handoff_core.js"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js", "handoff_core.js", "suite.js", "suite.css"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model", "head", "hair"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;
@@ -203,7 +203,7 @@ function copyPage() {
     check("with Pin a note on, a left click on the figure drops a pin", pins === 1, pins + " pins");
     await page.click("#pinNoteToggle");
     // refusals
-    for (const [n, re, what] of [["mixamo", /Mixamo[\s\S]*MeshTailor/, "a Mixamo figure is refused on the card, with the repair"],
+    for (const [n, re, what] of [["mixamo", /Mixamo[\s\S]*whole skeleton/, "a Mixamo figure with bones missing is refused on the card, with the repair"],
       ["shuffled", /not in MakeHuman's order[\s\S]*New body/, "a body not in MakeHuman's order is refused on the card, with the repair"],
       ["noskin", /Export with the body's bones/, "a figure with no bones is refused, naming the MeshTailor setting"]]) {
       await page.setInputFiles("#modelInput", files[n]); await page.waitForFunction(nm => window.__meshbarber.figure && window.__meshbarber.figure.done && window.__meshbarber.figure.name === nm + ".glb", n);

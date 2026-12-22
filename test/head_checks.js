@@ -37,7 +37,7 @@ check("the child's head is smaller than the man's", tobb.ok && boy.ok && boy.hea
 }
 // refusals, each with its repair
 let r = read(F.broken.mixamo(F.BOY));
-check("a Mixamo skeleton is refused and named, with the MeshTailor repair", !r.ok && r.title === "This is a Mixamo skeleton" && /New body/.test(r.repair), r.title);
+check("a Mixamo skeleton with bones missing is refused and named, with the repair", !r.ok && /^This is a Mixamo skeleton/.test(r.title) && /whole skeleton/.test(r.repair), r.title);
 r = read(F.broken.nohead(F.BOY));
 check("a skeleton without the head bones is refused, naming them", !r.ok && /head, neck_01/.test(r.repair), r.repair);
 r = read(F.broken.uneven(F.BOY));

@@ -104,7 +104,8 @@
   }
   // V: the head's 13,380 points; LM: head/head_landmarks.json; style: a built-in (or its id); who: one of WHO
   // beard: a beard's id, "none", or left out for the style's own; own: your changes (see adjust)
-  function make(V, style, LM, who, beard, own) {
+  // head: a head that is not MakeHuman's (head_core's report.head, with its on and near), left out for MakeHuman's
+  function make(V, style, LM, who, beard, own, head) {
     if (typeof style === "string") style = styleById(style);
     if (!WHO.includes(who)) throw new Error("Say who this is (a man, a woman, a boy or a girl) before growing hair.");
     if (!fits(style, who)) throw new Error(style.name + " is not a style for a " + who + ".");
@@ -112,7 +113,7 @@
     if (beard === "none") st.beard = Object.assign({}, st.beard, { on: false });
     else if (beard) { const b = beardById(beard); if (!b) throw new Error("No beard called " + beard + "."); if (!beardAllowed(who)) throw new Error("Only men get beards."); st.beard = JSON.parse(JSON.stringify(b.beard)); }
     if (st.beard && st.beard.on && !beardAllowed(who)) st.beard.on = false;
-    const b = body(), H = new HD.Head(V, b.tri, b.skin, LM), t = Date.now(), res = CA.build(H, st, LM);
+    const b = body(), H = new HD.Head(V, b.tri, b.skin, LM, head && head.on ? head : undefined), t = Date.now(), res = CA.build(H, st, LM);
     res.ms = Date.now() - t; res.H = H; res.style = style; res.colour = st.colour; res.who = who; res.beard = !!(st.beard && st.beard.on); res.own = cleanOwn(own);
     return res;
   }

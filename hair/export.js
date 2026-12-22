@@ -38,7 +38,7 @@
   function toFileFn(head) {
     const fr = head.frame, u = 1 / head.units;
     const dir = p => [p[0] * fr.x[0] + p[1] * fr.y[0] + p[2] * fr.z[0], p[0] * fr.x[1] + p[1] * fr.y[1] + p[2] * fr.z[1], p[0] * fr.x[2] + p[1] * fr.y[2] + p[2] * fr.z[2]];
-    const at = p => dir(p).map(x => x * u);
+    const og = head.origin || [0, 0, 0], at = p => dir([p[0] + og[0], p[1] + og[1], p[2] + og[2]]).map(x => x * u);
     const all = (A, f) => { const o = new Float32Array(A.length); for (let i = 0; i < A.length; i += 3) { const q = f([A[i], A[i + 1], A[i + 2]]); o[i] = q[0]; o[i + 1] = q[1]; o[i + 2] = q[2]; } return o; };
     return { dir, at, points: A => all(A, at), dirs: A => all(A, dir) };
   }
@@ -155,12 +155,57 @@
     return { idx, moved };
   }
 
-  // the figure file with the hair. fig: parsed (G.parse) figure; report: head_core.readFigure's answer; res: the made
+  // the pieces to leave out of the figure (report.worn's ids): old hair and hats on the scalp, and an old beard where a
+  // new one is grown, unless the caller says which
+  function offOf(report, beard, off) { return off || (report.worn || []).filter(w => w.kind === "scalp" || beard).map(w => w.id); }
+  // pieces taken off: their triangles left out of new lists of triangles for the mesh parts they are on (a part with
+  // nothing left is dropped); every old accessor, point and weight stays in the file as it was
+  function takeOff(json, A, report, off) {
+    const by = new Map(); for (const w of report.worn || []) if (off.includes(w.id)) { const m = report.meshes[w.piece.mi], k = m.mesh + "/" + m.primitive; if (!by.has(k)) by.set(k, { m, gone: new Set() }); for (const v of w.piece.points) by.get(k).gone.add(v); }
+    const empty = []; for (const { m, gone } of by.values()) {
+      const F = []; for (let t = 0; t < m.T.length; t += 3) if (!gone.has(m.T[t])) F.push(m.T[t], m.T[t + 1], m.T[t + 2]);
+      const pr = json.meshes[m.mesh].primitives[m.primitive]; if (F.length) pr.indices = A.acc(Uint32Array.from(F), "SCALAR", 5125, 34963); else empty.push([m.mesh, pr]);
+    }
+    for (const [mi, pr] of empty) { const M = json.meshes[mi]; if (M.primitives.length > 1) M.primitives.splice(M.primitives.indexOf(pr), 1); else json.nodes.forEach(n => { if (n.mesh === mi) { delete n.mesh; delete n.skin; delete n.weights; } }); }
+  }
+  // whether the figure needs skin where it has none (report.close): not while the old hair that covers the gap stays on
+  function closes(report, off) { const w = (report.worn || []).filter(x => x.kind === "scalp"); return !!report.close && (!w.length || w.some(x => off.includes(x.id))); }
+  // that skin added, as a mesh of its own on the body's skin: each point carried like the figure's skin at the gap's edge,
+  // easing to the head bone alone away from it, and set down where the body's own points rest; all of it in the
+  // one skin colour of the back of the neck (its spot of the skin's picture, and its tint)
+  function addClose(json, A, fig, report) {
+    const c = report.close, m = report.body, S = report.skel, T = toFileFn(report.head), hb = report.headBone, n = c.rim.length, M = S.world.map((w, j) => G.mul(w, S.ibm[j]));
+    let W = c.rim.map((r, i) => { const o = new Map(); if (r) for (let q = 0; q < m.k; q++) { const w = m.W[c.foot[i] * m.k + q]; if (w) o.set(m.J[c.foot[i] * m.k + q], (o.get(m.J[c.foot[i] * m.k + q]) || 0) + w); } else o.set(hb, 1); return o; });
+    for (let it = 0; it < 12; it++) W = W.map((o, i) => { if (c.rim[i]) return o; const a = new Map(), k = 1 / c.nb[i].length; for (const q of c.nb[i]) for (const [j, w] of W[q]) a.set(j, (a.get(j) || 0) + w * k); return a; });
+    const J4 = new Uint16Array(n * 4), W4 = new Float32Array(n * 4), P = new Float64Array(n * 3), Q = new Float64Array(n * 3);
+    W.forEach((o, i) => {
+      const top = [...o].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 4), sum = top.reduce((a, x) => a + x[1], 0), B = new Float64Array(16);
+      top.forEach(([j, w], q) => { J4[i * 4 + q] = j; W4[i * 4 + q] = w / sum; for (let k = 0; k < 16; k++) B[k] += M[j][k] * w / sum; });
+      const I = G.invert(B), p = T.at([c.P[i * 3], c.P[i * 3 + 1], c.P[i * 3 + 2]]), d = T.dir([c.N[i * 3], c.N[i * 3 + 1], c.N[i * 3 + 2]]);
+      const u = unit([0, 1, 2].map(k => I[k] * d[0] + I[4 + k] * d[1] + I[8 + k] * d[2])); for (let k = 0; k < 3; k++) { P[i * 3 + k] = I[k] * p[0] + I[4 + k] * p[1] + I[8 + k] * p[2] + I[12 + k]; Q[i * 3 + k] = u[k]; }
+    });
+    // the colour: the skin's own material, plainly, every point at one spot of its picture
+    const pr = fig.json.meshes[m.mesh].primitives[m.primitive], mt = (pr.material !== undefined && fig.json.materials[pr.material]) || {}, pb = mt.pbrMetallicRoughness || {}, old = (mt.extensions || {}).KHR_materials_pbrSpecularGlossiness || {};
+    const tx = pb.baseColorTexture || old.diffuseTexture, uvA = tx && pr.attributes["TEXCOORD_" + (tx.texCoord || 0)], uv = uvA !== undefined && fig.accessor(uvA), flat = Object.assign({ metallicFactor: 0, roughnessFactor: 0.8 }, (pb.baseColorFactor || old.diffuseFactor) && { baseColorFactor: pb.baseColorFactor || old.diffuseFactor }, uv && { baseColorTexture: Object.assign({}, tx, { texCoord: 0 }) });
+    (json.materials = json.materials || []).push({ name: "scalp_skin", pbrMetallicRoughness: flat, doubleSided: true });
+    const col = pr.attributes.COLOR_0, C = col !== undefined && fig.accessor(col), cs = C && fig.size(col), spot = (X, k) => { const o = new Float32Array(n * k); for (let i = 0; i < n; i++) for (let q = 0; q < k; q++) o[i * k + q] = X[c.tone * k + q]; return o; };
+    const at = { POSITION: A.acc(Float32Array.from(P), "VEC3", 5126, 34962), NORMAL: A.acc(Float32Array.from(Q), "VEC3", 5126, 34962), JOINTS_0: A.acc(J4, "VEC4", 5123, 34962), WEIGHTS_0: A.acc(W4, "VEC4", 5126, 34962) };
+    if (uv) at.TEXCOORD_0 = A.acc(spot(uv, 2), "VEC2", 5126, 34962); if (C) at.COLOR_0 = A.acc(spot(C, cs), cs === 4 ? "VEC4" : "VEC3", 5126, 34962);
+    json.meshes.push({ name: "scalp_skin", primitives: [{ attributes: at, indices: A.acc(Uint32Array.from(c.F), "SCALAR", 5125, 34963), material: json.materials.length - 1 }] });
+    json.nodes.push({ name: "scalp_skin", mesh: json.meshes.length - 1, skin: m.skin }); const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat([json.nodes.length - 1]);
+  }
+  // the figure without those pieces, its head closed where they covered no skin, nothing else changed (what the page shows
+  // under the new hair)
+  function bareFile(fig, report, off) { const json = JSON.parse(JSON.stringify(fig.json)), A = appender(json, fig.bin); takeOff(json, A, report, off); if (closes(report, off)) addClose(json, A, fig, report); return G.build(json, A.finish()); }
+
+  // the figure file with the hair. off: see offOf. fig: parsed (G.parse) figure; report: head_core.readFigure's answer; res: the made
   // hair; png: the strand picture's PNG bytes
-  function figureFile(fig, report, res, png) {
+  function figureFile(fig, report, res, png, off) {
     const json = JSON.parse(JSON.stringify(fig.json)), { world } = G.nodeWorlds(fig.json), hn = report.skel.nodes[report.headBone], hw = world[hn];
     const bodySkin = fig.json.skins[report.body.skin], sk = skinned(res, report.head, hw);
     const A = appender(json, fig.bin), slots = sk.rig.bones.length ? slotsOf(json, hn) : null;
+    const gone = offOf(report, res.beard, off); if (BRK !== "hatkept") takeOff(json, A, report, gone);
+    if (closes(report, gone)) addClose(json, A, fig, report);
     let bones, joints, ibm;
     if (slots) {
       // the body's own slots: moved in place; every skin that lists a moved slot gets that row of its bind matrices
@@ -176,6 +221,14 @@
       ibm = new Float32Array(joints.length * 16); ibm.set(Float32Array.from(fig.accessor(bodySkin.inverseBindMatrices)));
       sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (bodySkin.joints.length + k) * 16));
     }
+    // the hair's points set down where the body's own rest: a file may keep them at another size or angle than its bones
+    // stand (Mixamo's often lie down in centimetres), which the head's bind matrix undoes. Nothing to do where it doesn't.
+    const HB = G.mul(hw, report.skel.ibm[report.headBone]);
+    if (HB.some((x, k) => Math.abs(x - (k % 5 ? 0 : 1)) > 1e-4) && BRK !== "bindrest") {
+      const I = G.invert(HB), mv = (V, st, w) => { for (let i = 0; i < V.length; i += st) { const p = [V[i], V[i + 1], V[i + 2]]; let q = [0, 1, 2].map(k => I[k] * p[0] + I[4 + k] * p[1] + I[8 + k] * p[2] + I[12 + k] * w); if (!w) q = unit(q); V[i] = q[0]; V[i + 1] = q[1]; V[i + 2] = q[2]; } };
+      for (const p of sk.parts) { mv(p.P, 3, 1); mv(p.N, 3, 0); if (p.T) mv(p.T, 4, 0); }
+      for (let r = bodySkin.joints.length; r < joints.length; r++) ibm.set(G.mul(ibm.slice(r * 16, r * 16 + 16), HB), r * 16);
+    }
     const headJ = bodySkin.joints.indexOf(hn), jOf = bones.map(b => joints.indexOf(b));
     for (const p of sk.parts) { p.Jf = new Uint16Array(p.J.length); for (let i = 0; i < p.J.length; i++) p.Jf[i] = p.W[i] > 0 || i % 4 === 0 ? (p.J[i] === 0 ? headJ : jOf[p.J[i] - 1]) : 0; }
     if (bodySkin.skeleton !== undefined) json._skeleton = bodySkin.skeleton;
@@ -190,7 +243,7 @@
   // the hair alone, on a "head" bone where the figure's is (headWorld: its world matrix; from the figure's file)
   // crowd: the crowd level (the solids alone, at most 3,000 triangles of hair and 800 of beard, no cut-out cards)
   function hairFile(report, res, png, headWorld, crowd) {
-    const hw = Float64Array.from(headWorld), sk = skinned(res, report.head, hw, crowd), json = { asset: { version: "2.0", generator: "MeshBarber" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [Object.assign({ name: "head" }, G.trsOf(hw))] };
+    const hw = Float64Array.from(headWorld), sk = skinned(res, report.head, hw, crowd), json = { asset: { version: "2.0", generator: "MeshBarber" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [Object.assign({ name: BRK === "headname" ? "head" : report.skel.names[report.headBone] }, G.trsOf(hw))] };
     const A = appender(json, null), bones = addBones(json, sk, 0, hw), joints = [0].concat(bones);
     const ibm = new Float32Array(joints.length * 16); ibm.set(ibmOf(hw)); sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (k + 1) * 16));
     for (const p of sk.parts) p.Jf = Uint16Array.from(p.J);
@@ -211,7 +264,7 @@
       chains: sk.rig.chains.map(c => ({ name: c.name, bones: c.bones.map(b => b.name), pieces: c.members.length })) };
   }
 
-  const api = { figureFile, hairFile, skinned, pngScanlines, pngFile, crc };
+  const api = { offOf, closes, bareFile, figureFile, hairFile, skinned, pngScanlines, pngFile, crc };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberExport = api;
 })(typeof window !== "undefined" ? window : null);

@@ -61,21 +61,23 @@
   const axisAngle = (ax, deg) => { const a = deg * Math.PI / 360, s = Math.sin(a); return [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(a)]; };
 
   // ---------- the body in the hair's frame: its bones' rest worlds, and the figure posed ----------
-  // report: head_core.readFigure's answer. The file frame to the hair's: p_hair = F^T p_file / units (no offset).
+  // report: head_core.readFigure's answer. The file frame to the hair's: p_hair = F^T p_file * units - origin.
   function bodyOf(report) {
-    const fr = report.head.frame, u = report.head.units, S = report.skel;
-    const Fm = new Float64Array(16); for (let k = 0; k < 3; k++) { Fm[k] = fr.x[k] * u; Fm[4 + k] = fr.y[k] * u; Fm[8 + k] = fr.z[k] * u; } Fm[15] = 1; // hair -> file
-    const Fi = m4inv(Fm), W = S.world.map(w => m4mul(Fi, m4mul(Float64Array.from(w), Fm))); // each bone's world, as a hair-frame map
+    const fr = report.head.frame, u = BRK === "unitsup" ? 1 / report.head.units : report.head.units, og = report.head.origin || [0, 0, 0], S = report.skel;
+    // Fm: directions and lengths, hair -> file; a place also moves by the origin, once (a bone's own frame has none)
+    const Fm = new Float64Array(16); for (let k = 0; k < 3; k++) { Fm[k] = fr.x[k] / u; Fm[4 + k] = fr.y[k] / u; Fm[8 + k] = fr.z[k] / u; } Fm[15] = 1;
+    const Fi = m4inv(Fm), W = S.world.map(w => { const o = m4mul(Fi, m4mul(Float64Array.from(w), Fm)); for (let k = 0; k < 3; k++) o[12 + k] -= og[k]; return o; }); // each bone's world, as a hair-frame map
     const loc = W.map((w, j) => (S.parent[j] >= 0 ? m4mul(m4inv(W[S.parent[j]]), w) : w));
-    return { names: S.names, byName: S.byName, parent: S.parent, W, loc, Fm, Fi, pos: n => { const w = W[S.byName.get(n)]; return [w[12], w[13], w[14]]; } };
+    return { names: S.names, byName: S.byName, real: n => S.names[S.byName.get(n)], parent: S.parent, W, loc, Fm, Fi, pos: n => { const w = W[S.byName.get(n)]; return [w[12], w[13], w[14]]; } };
   }
   // the figure posed: turns (unit quaternions, about the figure's own axes in the hair frame) added at named bones
   // (local' = local * Rw^-1 D Rw, Rw the bone's rest world turn), then forward kinematics; returns each bone's world
   function pose(B, turns) {
-    const n = B.names.length, out = new Array(n);
+    // a turn's bone is named as the game skeleton's; two of its spine bones may be one of the file's (Mixamo has three): both turns
+    const n = B.names.length, out = new Array(n), at = new Map(); for (const k in turns || {}) { const j = B.byName.get(k); if (j !== undefined) at.set(j, at.has(j) && BRK !== "onespine" ? qmul(turns[k], at.get(j)) : turns[k]); }
     const go = j => {
       if (out[j]) return out[j];
-      let L = B.loc[j]; const D = turns && turns[B.names[j]];
+      let L = B.loc[j]; const D = at.get(j);
       if (D) { const rq = quatOf(B.W[j]), R = qmul(conj(rq), qmul(D, rq)), Rm = m4of(R, [0, 0, 0]); L = m4mul(L, Rm); }
       return (out[j] = B.parent[j] >= 0 ? m4mul(go(B.parent[j]), L) : L);
     };
@@ -189,7 +191,7 @@
           joints: C.len.map((_, k) => ({ radius: both(C.boneRadius ? C.boneRadius[k] : C.p[3]),
             clearance: C.capLimit ? sim.caps.map((_, q) => (C.capLimit[k * nK + q] >= 1e8 ? null : r4(C.capLimit[k * nK + q]))) : null })),
           rest: c.rest.map(W => inHead([W[12], W[13], W[14]])), tip: inHead((W => [W[12] + W[4] * C.len[C.len.length - 1], W[13] + W[5] * C.len[C.len.length - 1], W[14] + W[6] * C.len[C.len.length - 1]])(c.rest[c.rest.length - 1])) }; }),
-      capsules: sim.caps.map(c => ({ name: c.name, from: c.ba, to: c.bb, radius: both(c.r), a: sub(c.a, hp).map(r4), b: sub(c.b, hp).map(r4) })) };
+      capsules: sim.caps.map(c => ({ name: c.name, from: BRK === "gamebones" ? c.ba : B.real(c.ba), to: BRK === "gamebones" ? c.bb : B.real(c.bb), radius: both(c.r), a: sub(c.a, hp).map(r4), b: sub(c.b, hp).map(r4) })) };
   }
 
   // ---------- a run: the figure in a frame on the planet (F: 3x3 columns = the figure's x, y, z in the world) ----------

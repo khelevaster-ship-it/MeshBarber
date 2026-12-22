@@ -10,6 +10,11 @@ head. It is built in stages; the plan is in `docs/plan.md`.
   (`glb_core.js`), because three.js r128 keeps only four weights and rescales them.
 - The hair's frame is x front, y left, z up, metres (`head_core.js`): up is the file's up, the front is read from the
   head. Gravity is the figure's down; never a fixed world axis.
+- Two kinds of body: MakeHuman's points on the game skeleton (the hair grows on the head itself), and any shape on
+  Mixamo's bones (`head/any_head.js`: it grows on a pattern head laid over the real one). A bone is asked for by the
+  game's name and written by the file's own (`skel.roles`). The hair's origin is the head's middle line, not the file's.
+- Never commit a Mixamo or Ready Player Me character: they may be used but not passed on. Tests make their own
+  (`test/mixamo_fixture.js`).
 - Every fix is a rule of the hair maker with its own check, never a setting for one character.
 - Every feature has a check, proven by breaking it: a check file lists its breaks in `BREAKS`, the feature reads
   `MESHBARBER_BREAK` (cores) or the page check copies the page with one edit (`test/page_checks.js`). `node test/prove.js`
@@ -17,7 +22,7 @@ head. It is built in stages; the plan is in `docs/plan.md`.
 - New controls never change an existing one (keys, mouse, touch). The view controls are MeshTailor's.
 - Shared files (`test/shared_pins.txt`) are changed only in their home repo, synced with `tools/sync_shared.py`, and
   re-pinned in every tool in the same piece of work.
-- `skeleton_names.js`, `head/landmarks.js` and `test_model/` are generated (`tools/`); don't edit them by hand.
+- `skeleton_names.js`, `head/landmarks.js`, `head/head_template.js` and `test_model/` are generated (`tools/`); don't edit them by hand.
 - Messages to the user name the repair, in plain words, never a rigging panel.
 
 ## Pin notes

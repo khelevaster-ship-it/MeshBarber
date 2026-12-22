@@ -4,7 +4,7 @@ same piece of work (AGENTS.md).   python3 -I tools/sync_shared.py <folder holdin
 import hashlib, os, shutil, sys
 SHARED = {  # file: home repo
     "style.css": "MeshTailor", "pin_notes.js": "MeshTailor", "coi-serviceworker.js": "MeshTailor", "skeleton_rules.json": "MeshTailor", "SKELETON.md": "MeshTailor",
-    "vendor/three.min.js": "MeshTailor", "vendor/GLTFLoader.js": "MeshTailor", "labels.js": "MeshTailor", "spring_core.js": "MeshTailor", "handoff_core.js": "MeshTailor",
+    "vendor/three.min.js": "MeshTailor", "vendor/GLTFLoader.js": "MeshTailor", "labels.js": "MeshTailor", "spring_core.js": "MeshTailor", "suite.js": "MeshTailor", "suite.css": "MeshTailor", "test/bar_page_checks.js": "MeshTailor", "handoff_core.js": "MeshTailor",
 }
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 src = sys.argv[1] if len(sys.argv) > 1 else None

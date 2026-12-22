@@ -37,7 +37,7 @@ skeleton (what MeshTailor makes); other skeletons come after v1, as in MeshGrip.
 | 7b. Crowd version (added 20 Dec, Joel's home band plan) | The hair plan's level 0: solid, at most 3,000 triangles (800 beard), same bones and weights, for the game's home band and crowds. Done as `hair/crowd.js` + `hair/decimate.js`, export `hairFile(..., crowd)`, page Crowd version + view; `test/crowd_checks.js` | Crowd beside cast |
 | 8. Release (prepared 21 Dec: page guide, README, pictures, links; waits for the owner's word) | The failure sweep, README and pictures, links with the other three tools; the page goes live on your word | The page |
 
-After v1, in order: Mixamo, AccuRIG and VRM skeletons (as MeshGrip); headwear (bands, cords, head cloths) from the hair
+After v1 (Mixamo built 21 Dec 2026, README "What it does"), in order: Mixamo, AccuRIG and VRM skeletons (as MeshGrip); headwear (bands, cords, head cloths) from the hair
 plan's stage 5; hair labels ("Hair", "Beard") in the shared label list, so a cut Meshy hair piece can be swapped for
 generated hair.
 

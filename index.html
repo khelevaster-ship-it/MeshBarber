@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="suite.css">
 <style>
 /* what this tool adds to the shared look */
 .nomodel #panel > #pinNotes { opacity: .5; }
@@ -31,9 +32,6 @@
 <div id="app" class="nomodel">
   <header id="bar">
     <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20c0-6 1-9 3-11M10 21c0-5 .5-8 2-10M14 21c0-5-.5-8-2-10M18 20c0-6-1-9-3-11M5 12a7 7 0 0 1 14 0"/></svg><span>MeshBarber</span></div>
-    <a class="sister" href="https://khelevaster-ship-it.github.io/Meshshears/" target="_blank" rel="noopener" title="Step one: cut a fused model into separate pieces with MeshShears">Cut: MeshShears ↗</a>
-    <a class="sister" href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener" title="Step two: dress a body with the pieces and export dressed.glb with MeshTailor">Dress: MeshTailor ↗</a>
-    <a class="sister" href="https://khelevaster-ship-it.github.io/MeshGrip/" target="_blank" rel="noopener" title="Step three: put things in a figure's hands with MeshGrip">Hold: MeshGrip ↗</a>
     <div class="figpick">
       <button id="openModel" class="ghost" title="Open a dressed figure (.glb from MeshTailor), or drop it on the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Open a figure</span></button>
       <span id="modelInfo" class="sub"></span>
@@ -60,7 +58,7 @@
       <div class="emptycard">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
         <h1>Drop a dressed figure here</h1>
-        <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>: a MakeHuman body on the game skeleton.</p>
+        <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>: a MakeHuman body on the game skeleton. Or a <b>Mixamo character</b> saved as .glb.</p>
         <button id="emptyOpen" class="primary">Choose a file</button>
         <button id="emptyTest" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
         <button id="resume" hidden>Continue where you left off</button>
@@ -72,9 +70,9 @@
       <button id="guideX" aria-label="Close" title="Close">✕</button>
       <h2 id="guideTitle">How it works</h2>
       <ol>
-        <li><b>Open a dressed figure</b>: the dressed.glb you export from MeshTailor, on a MakeHuman body (or one made with New body). MeshBarber checks it has the game skeleton and finds the head: the brow, crown, nape, chin and ears.</li>
+        <li><b>Open a dressed figure</b>: the dressed.glb you export from MeshTailor, on a MakeHuman body (or one made with New body). MeshBarber checks it has the game skeleton and finds the head: the brow, crown, nape, chin and ears. A <b>Mixamo character</b> saved as .glb works too: its head is found by its shape, and old hair or a hat that is a separate piece is taken off.</li>
         <li><b>The scalp lights up</b> for the hairline you pick: Full, High, Receded or Horseshoe (thinning on top). Hair grows only inside it.</li>
-        <li>If hair cannot go on the figure, the card says why and how to fix it in MeshTailor.</li>
+        <li>If hair cannot go on the figure, the card says why and how to fix it.</li>
         <li><b>Say who it is and pick a style</b>: each style is offered only to the people it is for. Then change its length, volume, parting and colour, or draw new locks in one area. Men can have a beard.</li>
         <li><b>Play the swing</b> to see the hair move, then <b>export</b>: the figure with its hair, the hair alone, or a light crowd version for a game.</li>
       </ol>
@@ -85,6 +83,10 @@
     <section class="card" id="figureCard">
       <h2>Figure</h2>
       <div id="verdict" class="sub">Open a figure to begin.</div>
+      <div id="wornBox" hidden style="margin-top:8px">
+        <div class="sub">Already on the head. Ticked pieces are taken off, here and in the export; nothing else in the file changes.</div>
+        <div id="wornList"></div>
+      </div>
       <label class="switch" style="margin-top:8px"><input id="showMarks" type="checkbox" checked> Show the head's points</label>
       <div id="markKey" class="fingerkey" hidden></div>
     </section>
@@ -124,7 +126,7 @@
     </section>
     <section class="card" id="exportCard" hidden>
       <h2>Export</h2>
-      <div class="row"><button id="exportFigure" class="primary" title="The figure's own file with the hair added on its head bone; nothing in the figure is changed">Figure with hair</button><button id="exportHair" title="The hair alone, on a bone named head, for adding to the figure in an engine">Hair only</button><button id="exportCrowd" title="The crowd version alone: the same hair as solid clumps, light enough for a village (at most 3,000 triangles, 800 for a beard), on the same bones">Crowd version</button></div>
+      <div class="row"><button id="exportFigure" class="primary" title="The figure's own file with the hair added on its head bone; nothing in the figure is changed but the old hair or hat you take off">Figure with hair</button><button id="exportHair" title="The hair alone, on a bone named as the figure's head bone, for adding to the figure in an engine">Hair only</button><button id="exportCrowd" title="The crowd version alone: the same hair as solid clumps, light enough for a village (at most 3,000 triangles, 800 for a beard), on the same bones">Crowd version</button></div>
       <div class="row" style="margin-top:4px"><label class="sub"><input type="checkbox" id="showCrowd"> Show the crowd version</label></div>
       <div id="exportInfo" class="sub" style="margin-top:6px"></div>
     </section>
@@ -141,22 +143,25 @@
     </details>
   </aside>
 </div>
+<script src="suite.js"></script>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="glb_core.js"></script>
 <script src="head/landmarks.js"></script>
-<script src="head_core.js"></script>
 <script src="skeleton_names.js"></script>
 <script src="pin_notes.js"></script>
 <script src="hair/ziggurat.js"></script>
 <script src="hair/rng.js"></script>
 <script src="hair/np.js"></script>
+<script src="hair/body_data.js"></script>
+<script src="head/head_template.js"></script>
+<script src="head/any_head.js"></script>
+<script src="head_core.js"></script>
 <script src="hair/head.js"></script>
 <script src="hair/beard.js"></script>
 <script src="hair/paths.js"></script>
 <script src="hair/cards.js"></script>
 <script src="hair/glb_out.js"></script>
-<script src="hair/body_data.js"></script>
 <script src="hair/styles.js"></script>
 <script src="hair/library.js"></script>
 <script src="hair/maker.js"></script>

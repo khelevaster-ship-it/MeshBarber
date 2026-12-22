@@ -15,7 +15,8 @@ Grab a copy (the green **Code** button, then **Download ZIP**), unzip it and dou
 offline, and your model is never uploaded anywhere.
 
 Drop a **dressed.glb** from MeshTailor on the page, or press **Load the test model** to open Tobb, a character from
-our game, dressed in MeshTailor.
+our game, dressed in MeshTailor. A **Mixamo character** works too, saved as a .glb with its skin (Mixamo hands out
+.fbx: open it in Blender and export it as glTF Binary).
 
 ## What it does
 
@@ -25,6 +26,12 @@ our game, dressed in MeshTailor.
 - Finds **MakeHuman's head** (a body of 13,380 points: a MakeHuman or MPFB body, or MeshTailor's **New body**) on the
   **game skeleton**, and checks the scalp follows the head bone. The hair is tied to named points of that body: the
   brow, crown, nape, chin, front hairline and ears, and the scalp for each hairline step.
+- Takes **Mixamo characters** of any shape (bones named by Mixamo, with or without `mixamorig`). It finds the head's
+  skin among the character's pieces, lays a pattern head over it (the mean of eight grown heads) and shrinks that onto
+  the real surface; the hair grows on the pattern and is kept clear of the real skin. Hair and hats the character
+  already wears are listed with a tick each and taken off the export unless you keep them; an old beard goes only when
+  you give a new one; glasses stay. Where the character was made with no skin
+  under its old hair, the head is closed with skin of its own colour. A head far from human (a crate, an animal) is refused, an unusual one is warned of.
 - Lights up the scalp for the hairline you pick: **Full**, **High**, **Receded** or **Horseshoe** (bald on top).
 - Reads the front from the head itself and up from the file, so a figure turned any way, or in centimetres, works.
 - Grows hair on the figure's own head, in **13 styles**: for men **Top knot and tail** (boys too),
@@ -39,8 +46,8 @@ our game, dressed in MeshTailor.
   and only men get beards. The maker itself refuses a style that is not for the figure.
 - Lays a braid on top of the loose hair all the way down: the locks it would lie among part round it, on past its tie
   and its pointed tip. Every braid ends in the same pointed tip below its tie.
-- Refuses what it cannot put hair on, and the message is the repair: another skeleton family (Mixamo, Rigify, VRM…),
-  a body not on MakeHuman's points, the body left out of the export, a scalp that does not follow the head bone, a
+- Refuses what it cannot put hair on, and the message is the repair: another skeleton family (Rigify, VRM…), a
+  Mixamo skeleton with bones missing, a body on the game skeleton that is not on MakeHuman's points, the body left out of the export, a scalp that does not follow the head bone, a
   head bone scaled unevenly, no bones, a packed (Draco) file.
 
 - Exports for game engines: **Figure with hair** writes the figure's own file with the hair added, skinned to the
@@ -81,7 +88,7 @@ our game, dressed in MeshTailor.
   the rest stays exactly as it was. Save the changes as a small style file and open it again on any figure it suits;
   a file that breaks the rules (a woman's style for a man, a beard on a woman or a child) is refused.
 
-Coming after 1.0: Mixamo, AccuRIG and VRM skeletons, then headwear.
+Coming next: AccuRIG and VRM skeletons, then headwear.
 
 ## Proof
 
@@ -97,6 +104,9 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Your own style: length, volume, colour, parting, new locks in one area, the style file | `node test/own_checks.js` | 18 pass; 12 breaks each fail |
 | The crowd version: budget, same bones and weights, outline, hairline, shade, no flat panels, no pinched strands, the file | `node test/crowd_checks.js` | 15 pass; 14 breaks each fail |
 | The swing (stage 6): the approved C++ core's own numbers (`tools/make_spring_ref.sh`, gcc and clang agree), the approved settings per chain, the made shape kept at rest, the hair swings, never deep in the body, settles, the same at 30 or 144 frames a second, the same at home, the antipode and near a pole, the same every time | `node test/swing_checks.js` | 11 pass; 6 breaks each fail |
+| Mixamo characters: a test character made by code (its own hair and hat on or off, metres or centimetres, off the middle, facing back, lying down): the head found where it truly is, what is worn told from skin, glasses and teeth, the hair clear of the real skin, the swing on Mixamo's bones, the export (a hollow head closed, any resting size or angle), and the refusals | `node test/mixamo_checks.js` | 20 pass; 18 breaks each fail |
+| Mixamo characters on the page: what is worn listed, ticked and left out of the export, the swing drawn on the head, an .fbx answered with what to do | `node test/mixamo_page_checks.js` (Playwright) | 10 pass; 7 breaks each fail |
+| The suite's five-step bar at the top | `node test/bar_page_checks.js` (Playwright) | 15 pass; 7 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
 | The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join); three beards, grown naturally (curved neckline, no chin lump, uneven ends, soft edge wisps) | `node test/hair_checks.js` | 93 pass; 73 breaks each fail |
@@ -120,9 +130,10 @@ built on (within a thousandth of a millimetre), so the offline maker's numbers c
 | `index.html`, `app.js` | The page |
 | `head_core.js` | Reading the figure and finding the head (runs in the page and in the checks) |
 | `head/head_landmarks.json` | The head's named points and scalp regions on MakeHuman's 13,380 points (`head/landmarks.js` is made from it) |
+| `head/any_head.js` | Finding the head on any body: the skin, what is worn, the pattern head laid over it (`head/head_template.js`, made by `tools/make_head_template.js`) |
 | `glb_core.js` | Reading a .glb from its own bytes |
 | `hair/` | The hair maker: `maker.js` is its doorway; `rng.js` numpy's random numbers; `head.js` the head; `paths.js` where the hair goes; `cards.js` the pieces and the fitting; `beard.js` the beard; `glb_out.js` the hair as a .glb and its fingerprint; `styles.js` and `body_data.js` its data (made by `tools/make_hair_data.py`) |
-| `style.css`, `pin_notes.js`, `SKELETON.md`, `skeleton_rules.json`, `labels.js` | Shared with MeshTailor, MeshShears and MeshGrip, byte for byte |
+| `style.css`, `suite.css`, `suite.js`, `pin_notes.js`, `SKELETON.md`, `skeleton_rules.json`, `labels.js` | Shared with MeshTailor, MeshShears and MeshGrip, byte for byte |
 | `docs/plan.md` | The plan, stage by stage |
 
 Third-party material and licences: [THIRD_PARTY.md](THIRD_PARTY.md). Code: MIT ([LICENSE](LICENSE)).

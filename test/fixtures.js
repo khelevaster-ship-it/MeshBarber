@@ -85,4 +85,4 @@ function withHairSlots(file) {
 }
 // the offline hair maker's own test head H01 (13,380 points, x front, y left, z up, metres), float32
 function offlineHead() { const b = fs.readFileSync(H01); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); }
-module.exports = { BOY, TOBB, DATA, read, write, edit, broken, jointNode, offlineHead, withHairSlots };
+module.exports = { bodyOf, BOY, TOBB, DATA, read, write, edit, broken, jointNode, offlineHead, withHairSlots };

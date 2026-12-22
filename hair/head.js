@@ -6,7 +6,7 @@
   const NODE = typeof module !== "undefined" && module.exports;
   const N = NODE ? require("./np.js") : root.MeshBarberNp;
   const { DEG, RAD, KDTree, norm3, clip } = N;
-  const SLOW = ((typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "") === "slowfit"; // the break that turns every speed-up off
+  const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "", SLOW = BRK === "slowfit"; // the break that turns every speed-up off
 
   // numpy's pairwise sum of a 1-D run (what .sum() and .mean() do)
   function psum(a, i0, n) {
@@ -22,7 +22,9 @@
 
   class Head {
     // v: 13,380 points (flat, metres, the hair's frame); tri: the body's triangles (flat); body: 1 for a skin point
-    constructor(v, tri, body, LM) {
+    // own (a head that is not MakeHuman's, head/any_head.js): { on: which of the points are the head's, near: { P, N }: the
+    // figure's real skin, which the hair is kept clear of as well }
+    constructor(v, tri, body, LM, own) {
       this.v = Float64Array.from(v); this.tri = tri; this.body = body; this.LM = LM; const n = this.v.length / 3; this.count = n;
       const nv = new Float64Array(n * 3), V = this.v, T = tri.length / 3, fn = new Float64Array(T * 3);
       for (let t = 0; t < T; t++) {
@@ -33,7 +35,8 @@
       for (let k = 0; k < 3; k++) for (let t = 0; t < T; t++) { const i = tri[t * 3 + k] * 3; nv[i] += fn[t * 3]; nv[i + 1] += fn[t * 3 + 1]; nv[i + 2] += fn[t * 3 + 2]; }
       for (let i = 0; i < n; i++) { const l = norm3(nv[i * 3], nv[i * 3 + 1], nv[i * 3 + 2]) + 1e-12; nv[i * 3] /= l; nv[i * 3 + 1] /= l; nv[i * 3 + 2] /= l; }
       this.n = nv;
-      const bi = []; for (let i = 0; i < n; i++) if (body[i]) bi.push(i); this.bi = Int32Array.from(bi); this.kd = new KDTree(N.take(V, this.bi));
+      if (own) { this.body = body = body.map((b, i) => (own.on[i] ? b : 0)); if (own.near && BRK !== "patternonly") { this.v = N.concat([V, own.near.P]); this.n = N.concat([nv, own.near.N]); } }
+      const bi = []; for (let i = 0; i < n; i++) if (body[i]) bi.push(i); for (let i = n; i < this.v.length / 3; i++) bi.push(i); this.bi = Int32Array.from(bi); this.kd = new KDTree(N.take(this.v, this.bi));
       this.ear = Int32Array.from([...LM.ear_l, ...LM.ear_r]);
       const ez = Float64Array.from(this.ear, i => V[i * 3 + 2]), zc = mean(ez);
       const full = LM.hair_regions.full; let xmin = Infinity, xmax = -Infinity; for (const i of full) { xmin = Math.min(xmin, V[i * 3]); xmax = Math.max(xmax, V[i * 3]); }
