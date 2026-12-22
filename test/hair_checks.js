@@ -105,7 +105,7 @@ for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
   check(nm + ": the fit ends at the offline maker's settings, in no more tries", same && extra.every(k => k === "tube_n") && res.log.length <= a.log.length, res.log.length + " tries (offline " + a.log.length + "); " + res.log.join("; "));
   bearded(nm, a, g, M.fingerprint(g, true), key);
 }
-{ // the braid lies on top of the loose hair all the way down (Joel, 4 Dec): every lock passing over it is parted round it
+{ // the braid lies on top of the loose hair all the way down (the owner, 4 Dec): every lock passing over it is parted round it
   const s = M.styleById("long_side_braid"), res = M.make(head("H02"), s, LM, "woman"), H = res.H, sc = H.scale, R = CA.BRAID_R * sc;
   const across = (rec, ext) => { // lock points lying in the braid's lane (over it or inside it), along its length (and on past its end by ext)
     let Mp = rec.find(r => r.kind === "braid_tube" && r.P.length > 6).P; if (ext) Mp = CA.withTip(Mp, ext); const m = Mp.length / 3, NN = H.skinNormals(Mp); let n = 0;
@@ -123,7 +123,7 @@ for (const [key, a] of Object.entries(A).filter(([k]) => k.includes("@"))) {
   const unparted = M.make(head("H02"), Object.assign({}, s, { held: Object.assign({}, s.held, NEWER) }), LM, "woman");
   check('"Long and loose with a side braid": the part adds no triangles and needs no refitting', res.headTris === unparted.headTris && !res.log.length, res.headTris + " triangles with the part, " + unparted.headTris + " without");
 }
-{ // every braid ends in the same pointed tip below its tie (Joel 4 Dec: the side braid takes the tip the two-bun braids have)
+{ // every braid ends in the same pointed tip below its tie (the owner 4 Dec: the side braid takes the tip the two-bun braids have)
   const ends = [["long_side_braid", "H02"], ["buns_braids", "H04"]].map(([id, h]) => { const s = M.styleById(id), r = M.make(head(h), s, LM, "woman"); return { id, n: s.recipe.braids.length, tips: r.info ? r.info.tips : null, c: r.counts.braid_tip || 0 }; });
   const ok = ends.every(e => e.c === e.n && e.c > 0), say = ends.map(e => e.id + ": " + e.c + " of " + e.n + " braid ends pointed").join("; ");
   check("every built-in braid ends in the pointed tip, the side braid's like the two-bun braids'", ok && M.STYLES.every(s => !("braid_tip" in s.held)), say);
@@ -187,7 +187,7 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
   const sb = M.STYLES.find(x => x.id === "small_braids"), heavy = M.make(head(sb.head), Object.assign({}, sb, { held: Object.assign({}, sb.held, { braid_join: 0 }) }), LM, "woman");
   check('"Many small braids" made with root patches and ties: the tie fit brings all eight into the budget', heavy.headTris <= CA.HEAD_BUDGET && heavy.game.tie_n <= 10 && (heavy.counts.braid_tip || 0) === 8, heavy.headTris + " triangles, tie points " + heavy.game.tie_n);
 }
-{ // braids are part of the hair, not glued on (Joel 16 Dec): each braid grows out from under the top's hair, and the top's
+{ // braids are part of the hair, not glued on (the owner 16 Dec): each braid grows out from under the top's hair, and the top's
   // own hair is pulled all the way into it (studios root every braid hair on the scalp; real braids take their patch's hair)
   const braided = M.STYLES.filter(s => s.library && (s.recipe.braids || []).some(b => !("bun" in b)));
   const rows = braided.map(s => {
@@ -199,7 +199,7 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
   check("every braided style: where the hair gathers into each braid its footprint is wider than the braid (the owner, 16 Dec), not a rope of one width laid on top", rows.every(x => x.n > 0 && x.grows), rows.map(x => x.s.name + ": " + x.n + " braids, " + (x.grows ? "wider at the join" : "no wider at the join")).join("; "));
   check("every braided style: the top's own hair runs into every braid (3 or more cards end inside each braid's start)", rows.every(x => x.fed.length && Math.min(...x.fed) >= 3), rows.map(x => x.s.name + ": " + x.fed.join("/") + " cards in").join("; "));
 }
-{ // many small braids: each starts high up in the hair, plaited along the scalp, not stuck on below the hair (Joel 16 Dec)
+{ // many small braids: each starts high up in the hair, plaited along the scalp, not stuck on below the hair (the owner 16 Dec)
   const r = lib.small_braids, nape = r.H.v[LM.points.nape * 3 + 2], tops = r.rec.filter((x, i) => x.kind === "braid_tube" && x.P.length > 6 && r.rec[i + 1].kind === "braid_tube").map(x => (x.P[2] - nape) * 1000);
   check('"Many small braids": every braid starts high up in the hair (55 mm or more above the nape)', tops.length === 8 && Math.min(...tops) >= 55, "braid tops " + tops.map(t => t.toFixed(0)).join(", ") + " mm above the nape");
   const V = r.H.v, E = LM.ear_wide_l.concat(LM.ear_wide_r).map(i => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]]); let ear = Infinity;
@@ -214,7 +214,7 @@ check("the library: every style named in the checks is in it", JSON.stringify(LI
   ropes.forEach(x => { for (let i = 0; i < x.P.length; i += 3) { const ax = x.P[i] - H.C[0], ay = Math.abs(x.P[i + 1] - H.C[1]); if (x.P[i + 2] < br && ax > 0 && ay < 0.5 * ax + 0.02 * H.scale) face++; } });
   check('"Locks": a full head of them (seventy or more), none hanging over the face, within the budget', ropes.length >= 70 && face === 0 && r.headTris <= CA.HEAD_BUDGET, ropes.length + " ropes, " + face + " rope points over the face, " + r.headTris + " triangles");
 }
-// the ears and gravity, over every style on its own head (Joel 16 Dec: no hair through an ear, no braid defying gravity)
+// the ears and gravity, over every style on its own head (the owner 16 Dec: no hair through an ear, no braid defying gravity)
 const { earsAndGravity } = require("./measure.js");
 {
   const seen = [];

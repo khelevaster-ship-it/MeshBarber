@@ -1,4 +1,4 @@
-// Measures the hair checks share: the ears and gravity, over any style on any head (Joel 16 Dec: no hair through an
+// Measures the hair checks share: the ears and gravity, over any style on any head (the owner 16 Dec: no hair through an
 // ear, no braid defying gravity).
 "use strict";
 const fs = require("fs"), path = require("path");

@@ -13,7 +13,7 @@ KIT, APPROVED, ORACLE = sys.argv[1], sys.argv[2], sys.argv[3]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from cleanprint import print_of  # noqa: E402
 
-# the approved style made on each test head -> plain id, plain name, who it is for (Joel 4 Dec: men never get women's
+# the approved style made on each test head -> plain id, plain name, who it is for (the owner 4 Dec: men never get women's
 # styles or women men's; women and children never get beards) (the kit's own names are only read, never written)
 STYLES = [("H02", "long_side_braid", "Long and loose with a side braid", ["woman", "girl"]), ("H04", "buns_braids", "Two buns and braids", ["woman", "girl"]),
           ("H01", "top_knot_tail", "Top knot and tail", ["man", "boy"]), ("H03", "thinning_locks", "Thinning with long locks", ["man"])]
@@ -51,7 +51,7 @@ built, approved = [], {}
 by_head = {c["head"]: k for k, c in cast.items()}
 for home, sid, name, who in STYLES:
     game = by_head[home]; c = cast[game]; st = json.load(open(os.path.join(KIT, "styles", "cast_" + game + ".json")))
-    built.append({"id": sid, "name": name, "for": who, "recipe": st, "held": {}, "approved_as": c.get("held", {})})  # approved_as: rules the approved version was made without (Joel 4 Dec: Mara's braid takes the pointed tip like Ena's, so nothing is held now)
+    built.append({"id": sid, "name": name, "for": who, "recipe": st, "held": {}, "approved_as": c.get("held", {})})  # approved_as: rules the approved version was made without (the owner 4 Dec: Mara's braid takes the pointed tip like Ena's, so nothing is held now)
     v = np.load(os.path.join(KIT, "heads", c["head"] + ".npz"))["v"].astype(np.float32)
     if c["head"] == "H01": assert open(os.path.join(here, "test", "data", "h01_offline_head.f32"), "rb").read() == v.tobytes()
     else: open(os.path.join(out_dir, c["head"].lower() + ".f32"), "wb").write(v.tobytes())

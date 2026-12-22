@@ -161,7 +161,7 @@
   }
 
   // ---------- the cards and solid pieces from the paths ----------
-  // a braid lies on top of the loose hair all the way down (Joel, 4 Dec 2026: "the braid should sit atop the loose hair
+  // a braid lies on top of the loose hair all the way down (the owner, 4 Dec 2026: "the braid should sit atop the loose hair
   // all the way down, or at least cause the hair below it to part"): every lock that passes over a braid is parted
   // sideways round it, so the braid shows on top along its whole length; the braid itself keeps its shape. Returns a
   // new list; nothing else changes and no random number is drawn.

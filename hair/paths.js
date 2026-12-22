@@ -60,7 +60,7 @@
     }
     return clearEars(X, N.smoothPath(N.fromRows(P), 4), earMode, earMode ? fillN(P.length, 0.005 * s) : null);
   }
-  // the ears (Joel 16 Dec: no hair through an ear). A hanging braid, tail or rope is moved back behind the ear, as hair
+  // the ears (the owner 16 Dec: no hair through an ear). A hanging braid, tail or rope is moved back behind the ear, as hair
   // is tucked behind it ("behind"); a lock or rope laid over the head lies over the ear, off its skin ("over"). A path
   // that never comes near an ear is left exactly as it was.
   function earPoints(X) {
@@ -266,7 +266,7 @@
     const H = X.H, s = X.s, rng = X.rng, pitch = 0.026; X.cur = "braid";
     const P = braidPath(X, start, length, away, lead), n = P.length / 3, up = P.map((x, i) => x - H.C[i % 3]), [T, Nn, B] = frames(P, up), t = linspace(0, 1, n), ss = N.arcLength(P);
     const J = X.game.braid_join && BRK !== "braidglued", nl = Math.max(lead && lead.length ? lead.length : 0, 5);
-    // joined: where the hair gathers into it the braid's footprint is wider than the braid (Joel 16 Dec: "the connection
+    // joined: where the hair gathers into it the braid's footprint is wider than the braid (the owner 16 Dec: "the connection
     // point is slightly larger footprint than the braid"), and lies flat on the head, narrowing to the braid as it leaves
     const ne = lead && lead.length ? lead.length : 3, grow = i => !J ? 1 : i < ne ? 0.5 + 0.95 * Math.sin(0.5 * Math.PI * i / ne) : 1 + 0.45 * Math.cos(0.5 * Math.PI * Math.min(1, (i - ne) / 6)) ** 2, // under the hair it starts small; widest where it comes out of the hair
       flat = i => !J ? 1 : 1 + 0.35 * Math.max(0, 1 - i / nl);
@@ -367,7 +367,7 @@
     }
   }
 
-  // ---------- a fringe (hairtex.bangs; Joel 25 Nov: bangs where they suit the style): ribbons rooted behind the front
+  // ---------- a fringe (hairtex.bangs; the owner 25 Nov: bangs where they suit the style): ribbons rooted behind the front
   // hairline, laid forward over it and down the forehead, stopping above the brows and never over an eye ----------
   function fringe(X, rng, n, stopAboveBrow, sweep) {
     const H = X.H, s = X.s, V = H.v, br = N.row(V, X.LM.points.brow), lift = 0.007, U = H.sk_u, nU = U.length / 3, cand = [];
@@ -403,7 +403,7 @@
     for (const pi of pick) {
       const u = N.unit(N.row(Uk, pi)), [az, el] = azEl(u[0], u[1], u[2]), p0 = H.onScalp(u, 0.005 * s), out = N.unit([u[0], u[1], 0], 1e-9);
       // no rope roots forward of the ears: the short top covers the front, and a rope laid back from there would lie
-      // across the side of the head or stand off it (Joel 16 Dec)
+      // across the side of the head or stand off it (the owner 16 Dec)
       if (az < (rp.from || 0) && BRK !== "ropefront") continue;
       // forward of the ears a rope is swept back off the face before it falls
       const away = az < 80 ? add(mul([-1, 0, 0], 1.2), mul([0, Math.sign(u[1]) || 1, 0], 0.6)) : out;
@@ -431,7 +431,7 @@
       if ("bun" in d) { const [base] = bases[d.bun], side = st.buns[d.bun].side; return [add(base, mul([-0.01, side * 0.004, -drop], s)), side, base]; }
       const side = d.side || 1; return [H.onScalp(knotDir(d.around, d.up, side), 0.006 * s), side, null];
     };
-    // joined braids (Joel 16 Dec, "looks glued on"): the run along the head lies down in the hair, not on top of it
+    // joined braids (the owner 16 Dec, "looks glued on"): the run along the head lies down in the hair, not on top of it
     const J = game.braid_join && BRK !== "braidglued", leadLift = (J ? 0.0065 : 0.0105) * s;
     const braidPlans = (st.braids || []).map(br => {
       const [p0, side] = startOf(br, 0.022), front = !("bun" in br) && br.around < 90;
@@ -441,7 +441,7 @@
       const lead = [];
       if (br.rise && !("bun" in br) && BRK !== "braidlow") { const m = Math.max(3, Math.round(br.rise / 2)); for (let k = 0; k < m; k++) lead.push(H.onSkin(knotDir(br.around, br.up + br.rise * (1 - k / m), side), J ? (0.003 + 0.0035 * k / m) * s : leadLift)); } // joined: it starts under the top's hair and comes out of it
       // a raised braid that would fall over the ear is combed on back and down along the head to behind the ear first,
-      // then hangs close to the head, not swung out sideways (Joel 16 Dec: no braid standing off the head by the ear)
+      // then hangs close to the head, not swung out sideways (the owner 16 Dec: no braid standing off the head by the ear)
       let start = p0;
       if (lead.length && !front && !back && BRK !== "braidoverear") {
         let uu = N.unit(sub(p0, H.C)), [a0] = azEl(uu[0], uu[1], uu[2]);
