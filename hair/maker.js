@@ -6,7 +6,7 @@
   const BRK0 = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
   const NODE = typeof module !== "undefined" && module.exports;
   const req = (p, g) => (NODE ? require(p) : root[g]);
-  const HD = req("./head.js", "MeshBarberHead"), CA = req("./cards.js", "MeshBarberCards"), GO = req("./glb_out.js", "MeshBarberGlbOut");
+  const HD = req("./head.js", "MeshBarberHead"), CA = req("./cards.js", "MeshBarberCards"), FL = req("./flow.js", "MeshBarberFlow"), GO = req("./glb_out.js", "MeshBarberGlbOut");
   const BD = req("./body_data.js", "MeshBarberBodyData"), CAST = req("./styles.js", "MeshBarberStyles"), LIB = req("./library.js", "MeshBarberLibrary");
   // the built-in styles: the four approved cast styles, then the library (each library style marked so)
   // the approved cast styles were made before the ear rule; the owner turned it on for them too (16 Dec 2026), so it
@@ -54,6 +54,7 @@
   //     and the short top's locks in proportion (an 11 cm top lock grows by the same centimetres)
   //   volume: how full, 0.7 to 1.4 times the style: how far the top and the long locks stand off the head
   //   colour: [r, g, b] 0 to 1, or left out for the style's own
+  //   look: how the hair is made (see LOOKS), left out for the first version
   //   rolls: { area: n } a new draw of that area's locks (fringe, crown, left_side, right_side, back, nape), the rest kept
   const AREAS = ["fringe", "crown", "left_side", "right_side", "back", "nape"];
   const OWN = { length: [-10, 15], volume: [0.7, 1.4] };
@@ -64,6 +65,11 @@
     { id: "brown", name: "Brown", colour: [0.17, 0.11, 0.07] }, { id: "auburn", name: "Auburn", colour: [0.28, 0.11, 0.05] },
     { id: "light_brown", name: "Light brown", colour: [0.3, 0.2, 0.12] }, { id: "dark_blond", name: "Dark blond", colour: [0.42, 0.31, 0.18] },
     { id: "grey", name: "Grey", colour: [0.42, 0.41, 0.4] }, { id: "white", name: "White", colour: [0.72, 0.71, 0.69] }];
+  // how the hair is made: falling hair (hair/flow.js), where every lock grows along the head and falls from its root, is
+  // the tool's own since the owner approved all 13 styles and 3 beards of it (21 Dec 2026); the first version
+  // (hair/cards.js) stays as a choice. Any style can be made either way
+  const LOOKS = [{ id: "falling", name: "Falling hair", words: "Every lock grows along the head and falls by its own weight, over the hair under it and onto the shoulders" }, { id: "", name: "First version", words: "The hair this tool made at first" }];
+  const LOOK = "falling"; // what the page starts with (a recipe or a style file that names no look was made before there were two: it keeps the first version)
   const clampTo = (v, [lo, hi]) => Math.min(hi, Math.max(lo, v));
   function cleanOwn(own) {
     own = own || {}; const o = {};
@@ -73,6 +79,7 @@
     const rolls = {}; for (const a of AREAS) if (own.rolls && (own.rolls[a] | 0) > 0) rolls[a] = own.rolls[a] | 0;
     if (Object.keys(rolls).length) o.rolls = rolls;
     if (PARTS.some(p => p.id === own.part)) o.part = own.part;
+    if (own.look && LOOKS.some(l => l.id === own.look) && BRK !== "flowkeep") o.look = own.look;
     return o;
   }
   function adjust(st, own) {
@@ -81,7 +88,7 @@
       if (st.locks) st.locks.length = Math.max(-0.04, (st.locks.length || 0) + d); // never above 4 cm over the chin
       for (const b of st.braids || []) if (!("bun" in b)) b.length = Math.max(0.05, b.length + d);
       for (const t of st.tails || []) t.length = Math.max(0.05, t.length + d);
-      const k = clampTo(1 + d / 0.11, [0.5, 2.4]); for (const a of AREAS) st.area[a].length *= k;
+      const k = clampTo(1 + d / 0.11, [0.5, 2.4]); for (const a of AREAS) st.area[a].length *= k; st.topScale = k; // (hair/flow.js: long hair already has its extra centimetres)
     }
     if (o.volume && BRK !== "novolume") st.body.volume = o.volume; // the top's height off the scalp and the long locks' standing off
     if (o.colour && BRK !== "nocolour") st.colour = o.colour.slice();
@@ -113,13 +120,13 @@
     if (beard === "none") st.beard = Object.assign({}, st.beard, { on: false });
     else if (beard) { const b = beardById(beard); if (!b) throw new Error("No beard called " + beard + "."); if (!beardAllowed(who)) throw new Error("Only men get beards."); st.beard = JSON.parse(JSON.stringify(b.beard)); }
     if (st.beard && st.beard.on && !beardAllowed(who)) st.beard.on = false;
-    const b = body(), H = new HD.Head(V, b.tri, b.skin, LM, head && head.on ? head : undefined), t = Date.now(), res = CA.build(H, st, LM);
+    const b = body(), H = new HD.Head(V, b.tri, b.skin, LM, head && head.on ? head : undefined), t = Date.now(), falling = cleanOwn(own).look === "falling" && BRK !== "nolook", res = (falling ? FL : CA).build(H, st, LM);
     res.ms = Date.now() - t; res.H = H; res.style = style; res.colour = st.colour; res.who = who; res.beard = !!(st.beard && st.beard.on); res.own = cleanOwn(own);
     return res;
   }
   // the hair as the offline maker's .glb (png: the strand picture's PNG bytes; the fingerprint leaves pictures out)
   function glb(res, png) { return GO.writeGlb(GO.hairParts(res.H, res), res.colour, png || new Uint8Array(8)); }
-  const api = { AREAS, OWN, PARTS, SHADES, cleanOwn, adjust, styleFile, readStyleFile, STYLES, BEARDS, beardById, WHO, WHO_NAMES, stylesFor, fits, beardAllowed, styleById, recipe, make, glb, body, fingerprint: GO.fingerprint, parts: (res) => GO.hairParts(res.H, res) };
+  const api = { AREAS, OWN, PARTS, LOOKS, LOOK, SHADES, cleanOwn, adjust, styleFile, readStyleFile, STYLES, BEARDS, beardById, WHO, WHO_NAMES, stylesFor, fits, beardAllowed, styleById, recipe, make, glb, body, fingerprint: GO.fingerprint, parts: (res) => GO.hairParts(res.H, res) };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberMaker = api;
 })(typeof window !== "undefined" ? window : null);

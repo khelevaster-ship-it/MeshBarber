@@ -14,6 +14,7 @@ const BREAKS = {
   scalpunder: "the lit scalp still drawn under the hair", stylekeep: "the style not kept in the browser",
   whoall: "every style offered to everyone (a man offered a girl's buns)",
   exportclick: "the Export buttons do nothing", swingclick: "the Swing button does nothing", swingstiff: "the hair carried by the head alone (no swing)", swingbody: "the figure not moved (the hair swings on a still body)", exportplace: "the hair exported away from where it was grown (not in the file's frame)", nosidecar: "no swing hand-off saved beside the file", ownlength: "the Length slider does nothing", ownfile: "Open style file loses the changes in it", ownkeep: "your own changes not kept in the browser", ownpart: "the Parting buttons do nothing", crowdclick: "the Crowd version button and the crowd view do nothing",
+  lookstart: "the page starts with the first version of the hair", lookclick: "the buttons for how the hair is made do nothing", lookold: "work kept from before falling hair opens with the first version", hairlight: "falling hair drawn with a plain material (no shine along the strands)",
   beardbutton: "the beard buttons do nothing", beardall: "the beard row shown for everyone (a girl offered a beard)",
 };
 module.exports = { BREAKS };
@@ -43,6 +44,10 @@ const EDITS = {
   remember: ["app.js", "if (S.noRemember) return;", "return;"],
   nohair: ["app.js", "S.style = id; showStyles(); await makeHair(id);", "return null;"],
   whoall: ["app.js", "list = S.who ? MK.stylesFor(S.who) : [];", "list = S.who ? MK.STYLES : [];"],
+  lookstart: ["app.js", "S.own = { look: MK.LOOK };", "S.own = {};"],
+  lookclick: ["app.js", "async function pickLook(id) {", "async function pickLook(id) { return;"],
+  lookold: ["app.js", "if (!w.looks) S.own.look = MK.LOOK;", ""],
+  hairlight: ["app.js", "if (e.uv && res.flow) {", "if (false) {"],
   beardbutton: ["app.js", "b.addEventListener(\"click\", () => pickBeard(b.dataset.beard));", "b.addEventListener(\"click\", () => {});"],
   beardall: ["app.js", "men = S.who && MK.beardAllowed(S.who);", "men = !!S.who;"],
   hairframe: ["app.js", "new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z))", "new THREE.Matrix4()"],
@@ -97,6 +102,13 @@ function copyPage() {
     { const at = k => [0, 1, 2].map(q => hs.W[hs.P[k] * 3 + q]), cr = at("crown"), ch = at("chin"), b = hs.box, inside = p => b && p.every((v, q) => v > b.min[q] - 0.01 && v < b.max[q] + 0.01);
       check("the hair sits on the head: the crown is inside the hair, the hair is a head's size, and none of it falls below the shoulders", !!b && inside(cr) && b.max[1] - b.min[1] < 0.6 && b.min[1] > ch[1] - 0.35, b ? "hair from " + b.min.map(v => v.toFixed(2)) + " to " + b.max.map(v => v.toFixed(2)) + "; crown " + cr.map(v => v.toFixed(2)) : "no hair"); }
     check("under the hair the scalp is not lit (it would show between the cards)", hs.lit === 0, hs.lit + " lit triangles");
+    // how the hair is made: falling hair from the start, drawn with the tool's own hair light; the first version one click away
+    { const look = () => page.evaluate(() => { const S = window.__meshbarber, h = S.hair, m = []; S.hairGroup.children.forEach(x => m.push([!!x.geometry.getAttribute("hairT"), x.material.customProgramCacheKey ? x.material.customProgramCacheKey() : ""])); return { flow: !!(h && h.res.flow), own: S.own.look || "", on: [...document.querySelectorAll("#looks button")].filter(b => b.classList.contains("on")).map(b => b.textContent).join(), names: [...document.querySelectorAll("#looks button")].map(b => b.textContent).join("; "), lit: m.filter(x => x[0] && x[1] === "meshbarber-hair").length, info: document.getElementById("ownInfo").textContent, tris: h && h.headTris }; });
+      const until = f => page.waitForFunction(f, null, { timeout: 30000 }).catch(() => {}), a = await look(); await page.click("#looks button[data-look='']"); await until(() => window.__meshbarber.hair && !window.__meshbarber.hair.res.flow); const b = await look();
+      await page.click("#looks button[data-look='falling']"); await until(() => window.__meshbarber.hair && window.__meshbarber.hair.res.flow); const c = await look();
+      check("the page starts with falling hair, says so, and does not call it a change of yours", a.flow && a.own === "falling" && a.on === "Falling hair" && a.names === "Falling hair; First version" && /No changes yet/.test(a.info), a.names + " / on: " + a.on);
+      check("the first version is one click away, and back again gives the same falling hair", !b.flow && b.on === "First version" && c.flow && c.on === "Falling hair" && c.tris === a.tris, a.tris + ", " + b.tris + ", " + c.tris + " triangles");
+      check("falling hair is drawn with the tool's own hair light (shine across the strands)", a.lit > 0 && b.lit === 0, a.lit + " meshes"); }
     await page.screenshot({ path: path.join(tmp, "hair.png") });
     await page.click("#styles button[data-style='']"); await page.waitForTimeout(100);
     const off = await page.evaluate(() => ({ h: window.__meshbarber.hair, box: window.__meshbarberApi.hairBox(), lit: window.__meshbarber.scalpTris }));
@@ -171,7 +183,7 @@ function copyPage() {
       check("Your own style: a colour, a parting on the left and new locks at the back, said on the card", own1.colour && Math.abs(col[0] - 0.42) < 1e-6 && own1.rolls && own1.rolls.back === 1 && /grey/.test(await page.textContent("#ownInfo")) && own1.part === "left" && /parted on the left/.test(await page.textContent("#ownInfo")) && await page.$eval("#ownParts button[data-part='left']", b => b.getAttribute("aria-pressed") === "true"), await page.textContent("#ownInfo"));
       const dl = page.waitForEvent("download", { timeout: 30000 }).catch(() => null); await page.click("#ownSave"); const d = await dl; let file = null;
       if (d) { const p = path.join(tmp, d.suggestedFilename()); await d.saveAs(p); file = p; }
-      await page.click("#ownReset"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && !Object.keys(h.res.own).length; });
+      await page.click("#ownReset"); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && !Object.keys(h.res.own).some(k => k !== "look"); });
       if (file) { await page.setInputFiles("#ownFile", file); await grown(() => { const h = window.__meshbarber.hair; return h && h.res.own && h.res.own.length === 8; }); }
       const own2 = await page.evaluate(() => window.__meshbarberApi.own());
       check("Your own style: Save style file writes a short recipe; Back to the style, then Open style file brings the same changes back", !!file && /\.meshbarber-style\.json$/.test(file) && fs.statSync(file).size < 1024 && JSON.stringify(own2) === JSON.stringify(own1), file ? path.basename(file) + ", " + fs.statSync(file).size + " bytes" : "nothing saved");
@@ -183,7 +195,13 @@ function copyPage() {
     await page.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done, null, { timeout: 60000 });
     check("kept in this browser: after a reload, Continue brings back the figure and its hairline", canResume && await page.evaluate(() => window.__meshbarber.step === "receded" && !!window.__meshbarber.figure.report.ok));
     check("kept in this browser: and its hair style, grown again", canResume && await page.evaluate(() => window.__meshbarber.style === "top_knot_tail" && !!window.__meshbarber.hair));
+    check("kept in this browser: and falling hair still", canResume && await page.evaluate(() => { const h = window.__meshbarber.hair; return !!h && !!h.res.flow; }));
     check("kept in this browser: and your own changes to it", canResume && await page.evaluate(() => { const h = window.__meshbarber.hair; return !!h && h.res.own.length === 8 && h.res.own.rolls.back === 1; }));
+    // work kept from before there were two ways of making hair: it opens with falling hair, its changes kept
+    { await page.waitForTimeout(700); await page.evaluate(() => new Promise((ok, no) => { const q = indexedDB.open("meshbarber", 1); q.onerror = no; q.onsuccess = () => { const t = q.result.transaction("work", "readwrite"), s = t.objectStore("work"), g = s.get("last"); g.onsuccess = () => { const w = g.result; if (w) { delete w.looks; delete w.own.look; s.put(w, "last"); } }; t.oncomplete = () => { q.result.close(); ok(); }; t.onerror = no; }; }));
+      await page.reload(); await page.waitForTimeout(500); const can = await page.isVisible("#resume"); await page.click(can ? "#resume" : "#emptyTest");
+      await page.waitForFunction(() => window.__meshbarber.figure && window.__meshbarber.figure.done, null, { timeout: 60000 });
+      check("work kept from before there were two ways of making hair opens with falling hair, its changes still there", can && await page.evaluate(() => { const h = window.__meshbarber.hair; return !!h && !!h.res.flow && h.res.own.length === 8; })); }
     // view controls (MeshTailor's), with Pin a note on as well
     const az0 = await page.evaluate(() => window.__meshbarber.orbit.az), box = await page.$eval("#view", e => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     const rightDrag = async () => { await page.mouse.move(box.x, box.y); await page.mouse.down({ button: "right" }); await page.mouse.move(box.x + 120, box.y, { steps: 6 }); await page.mouse.up({ button: "right" }); };

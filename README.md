@@ -6,8 +6,8 @@
 
 > [!NOTE]
 > **AI-made.** Claude (Anthropic) writes the code and the checks, with the developer directing and judging the
-> results by eye. The hair maker made our game's approved hair offline; it now runs in the browser and makes the same
-> hair. How it was built: [docs/plan.md](docs/plan.md).
+> results by eye. It started as the offline hair maker of our game; the hair it starts with now, **Falling hair**, was
+> made for this page (21 Dec 2026), and the first hair is one click away. How it was built: [docs/plan.md](docs/plan.md).
 
 ## Start
 
@@ -37,10 +37,15 @@ our game, dressed in MeshTailor. A **Mixamo character** works too, saved as a .g
 - Grows hair on the figure's own head, in **13 styles**: for men **Top knot and tail** (boys too),
   **Thinning with long locks**, **Rough crop**, **Shoulder length, pushed back**, **Tail at the nape** and **Long back
   braid**; for women **Long and loose with a side braid** and **Two buns and braids** (girls too), **Two braids**,
-  **Low knot** and **Many small braids**; **Locks** for men and women; **Short mop** for boys; and three beards for men. The hair is solid pieces (locks, buns, braids, tails, the
-  top) and strand cards (strips with a picture of strands, cut out), within 12,000 triangles. The maker measures what
-  it made (how well the top is covered, how far the temple hair stands off, the moustache's middle, the back's fill,
-  the triangle count) and rebuilds from the same seed until it fits; the card says what it fitted, in plain words.
+  **Low knot** and **Many small braids**; **Locks** for men and women; **Short mop** for boys; and three beards for men, within 12,000 triangles
+  of hair and 6,000 of beard.
+- **Falling hair**, what the page starts with: every lock grows out of the scalp, lies along the head the way it is
+  combed and then falls by its own weight, over the hair under it, behind or in front of the ear and onto the
+  shoulders. No lock goes through an ear, hangs sideways, covers an eye or enters the body, bare spots are found and
+  filled with more locks, and the light runs across the strands as it does on real hair. The detail is thinned evenly
+  until the hair fits the budget. **First version**, the hair this tool made at first (solid pieces and flat strand
+  cards), stays as a choice beside it. A style file or a recipe that names neither was made before there were two, and
+  opens as the first version.
 - Keeps styles to the people they are for: you say who the figure is (a man, a woman, a boy or a girl; it is never
   guessed), and the card offers only their styles. Men and boys never get women's styles, nor women and girls men's,
   and only men get beards. The maker itself refuses a style that is not for the figure.
@@ -98,8 +103,13 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | Checks | Run | Result |
 |---|---|---|
 | The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
-| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, kept in the browser, a phone, the export buttons, the Swing card | `node test/page_checks.js` (Playwright) | 45 pass; 28 breaks each fail |
-| Every head (stage 4): every style on 20 heads of known sex and age (the cast, men, women, boys and girls of 10 and 15, elders, a two-year-old, the widest and narrowest heads), each wearing only its own styles and every man each beard: budget, time, the top covered, the neck filled, nothing through an ear or hanging sideways | `node test/sweep_checks.js` | 7 pass; 3 breaks each fail |
+| The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, the two ways of making hair, kept in the browser, a phone, the export buttons, the Swing card | `node test/page_checks.js` (Playwright) | 50 pass; 32 breaks each fail |
+| Falling hair, every style and beard: the scalp covered from every side, nothing through an ear, nothing in the body, no lock held out sideways or lifting against gravity, eyes and lips clear, braids on top of the loose hair with their tips hanging, no kinks, both sides alike in weight, budgets, the crowd version, the same twice, and the look the owner approved by its fingerprint | `node test/flow_checks.js` | 22 pass; 15 breaks each fail |
+| Falling hair, your own style: length true to its centimetres, volume, colour, parting, new locks in one area with the rest kept, a long crop still off the eyes | `node test/flow_own_checks.js` | 14 pass; 12 breaks each fail |
+| Falling hair on every head: 134 builds on the 20 heads below, each head only its own styles and every man each beard: budgets, time, bones, cover, ears, body | `node test/flow_sweep_checks.js` | 11 pass; 3 breaks each fail |
+| Falling hair's bones, files and swing: the export and swing checks below, run on it | `node test/flow_export_checks.js`, `node test/flow_swing_checks.js` | 50 and 9 pass; 10 breaks each fail |
+| The swing on women and girls: every style of theirs that hangs, on five women's and girls' bodies | `node test/flow_women_swing_checks.js` | 5 pass; 3 breaks each fail |
+| Every head (stage 4), first version: every style on 20 heads of known sex and age (the cast, men, women, boys and girls of 10 and 15, elders, a two-year-old, the widest and narrowest heads), each wearing only its own styles and every man each beard: budget, time, the top covered, the neck filled, nothing through an ear or hanging sideways | `node test/sweep_checks.js` | 7 pass; 3 breaks each fail |
 | The export (stage 5): the hair bones on every style (at most 16, hair_root first, at most four chains of loose locks, a beard one chain, the cast as approved for movement, braids and tails from their tie, none for short hair), weights (on the head above the hang lines, blended, whole pieces on their own strand's chain, the back's halves sharing its middle), the figure's file untouched, the hair-only file, the hair at rest exactly where it was made; then Blender (the `bpy` module or Blender itself): one skeleton, the hair at rest, the head turned, each chain swung, Blender's own export | `node test/export_checks.js` | 50 pass; 25 breaks each fail |
 | Your own style: length, volume, colour, parting, new locks in one area, the style file | `node test/own_checks.js` | 18 pass; 12 breaks each fail |
 | The crowd version: budget, same bones and weights, outline, hairline, shade, no flat panels, no pinched strands, the file | `node test/crowd_checks.js` | 15 pass; 14 breaks each fail |
@@ -111,7 +121,7 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
 | The hair: the four styles are the approved offline hair; the fit steps, pieces, budget and time; two more heads for fit rules the four never needed; the library's nine Stone Age styles (pieces, budget, time, same twice, and each new part: fringe, combed into braids, pushed back, back braid, small braids, rope locks); who each style is for (one sex only, but locks, for men and women); ears and gravity over every style (no hair through an ear, braid tips hang); braids joined to the hair (the top runs into each braid, wider at the join); three beards, grown naturally (curved neckline, no chin lump, uneven ends, soft edge wisps) | `node test/hair_checks.js` | 93 pass; 73 breaks each fail |
 
-Rules added after the approval (the braid on top; the side braid's pointed tip) are held off when a style is compared with its approved version, and
+About the first version: rules added after its approval (the braid on top; the side braid's pointed tip) are held off when a style is compared with its approved version, and
 each has its own check. How close is "the same"? Each style is checked by the fingerprint the approved hair is recorded by (every mesh's
 points, normals, colours, uv and triangles, hashed). Two styles match bit for bit. Top knot and tail matches once
 normals that are 0 but for rounding (around 1e-10) are counted as 0. Thinning with long locks matches in every mesh
@@ -132,7 +142,7 @@ built on (within a thousandth of a millimetre), so the offline maker's numbers c
 | `head/head_landmarks.json` | The head's named points and scalp regions on MakeHuman's 13,380 points (`head/landmarks.js` is made from it) |
 | `head/any_head.js` | Finding the head on any body: the skin, what is worn, the pattern head laid over it (`head/head_template.js`, made by `tools/make_head_template.js`) |
 | `glb_core.js` | Reading a .glb from its own bytes |
-| `hair/` | The hair maker: `maker.js` is its doorway; `rng.js` numpy's random numbers; `head.js` the head; `paths.js` where the hair goes; `cards.js` the pieces and the fitting; `beard.js` the beard; `glb_out.js` the hair as a .glb and its fingerprint; `styles.js` and `body_data.js` its data (made by `tools/make_hair_data.py`) |
+| `hair/` | The hair maker: `maker.js` is its doorway; `rng.js` numpy's random numbers; `head.js` the head; `paths.js` where the hair goes; `flow.js` falling hair, head and beard (`hair_shade.js` its light); `cards.js` the first version's pieces and fitting; `beard.js` its beard; `glb_out.js` the hair as a .glb and its fingerprint; `styles.js` and `body_data.js` its data (made by `tools/make_hair_data.py`) |
 | `style.css`, `suite.css`, `suite.js`, `pin_notes.js`, `SKELETON.md`, `skeleton_rules.json`, `labels.js` | Shared with MeshTailor, MeshShears and MeshGrip, byte for byte |
 | `docs/plan.md` | The plan, stage by stage |
 

@@ -37,6 +37,8 @@ const BREAKS = {
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
+// the way of making hair these checks look at: the first version here, falling hair from flow_export_checks.js
+const OWN = process.env.MESHBARBER_LOOK ? { look: process.env.MESHBARBER_LOOK } : undefined;
 
 const ROOT = path.join(__dirname, ".."), D = path.join(__dirname, "data");
 const G = require("../glb_core.js"), HC = require("../head_core.js"), M = require("../hair/maker.js"), EX = require("../hair/export.js");
@@ -49,7 +51,7 @@ const read = f => { const b = fs.readFileSync(path.join(D, f)); return new Float
 const HEADS = { man: "h01_offline_head.f32", woman: "hair/h02.f32", girl: "hair/h04.f32", boy: "hair/h04.f32" };
 const runs = [];
 for (const s of M.STYLES) for (const who of s.for) for (const bd of who === "man" ? [undefined, "long_full"] : [undefined]) {
-  const r = M.make(read(HEADS[who]), s, LM, who, bd), parts = GO.hairParts(r.H, r).filter(p => p[3]), R = RIG.rig(r, parts);
+  const r = M.make(read(HEADS[who]), s, LM, who, bd, OWN), parts = GO.hairParts(r.H, r).filter(p => p[3]), R = RIG.rig(r, parts);
   runs.push({ name: s.name + (bd ? " + long beard" : "") + " (" + who + ")", id: s.id, bd, r, parts, R });
 }
 const said = f => runs.filter(f).map(x => x.name);
@@ -72,7 +74,7 @@ const kinds = (id, bd) => by(id, bd).R.chains.map(c => c.name.replace("hair_", "
 const rigIs = (id, bd, want) => kinds(id, bd).split(", ").sort().join(", ") === want.split(", ").sort().join(", ");
 // the approved movement rig (Reel F, 27 Nov): Hesk back 3+3, front 3+3, beard 3; Ena braids 3+3; Tobb's tail 4 (front
 // locks and braids now in the side slots, a single tail or braid in a back slot)
-check("the cast as approved for movement: Hesk back 3+3, front 3+3, beard 3", rigIs("thinning_locks", "long_full", "back_l 3, back_r 3, side_l 3, side_r 3, beard 3"), kinds("thinning_locks", "long_full"));
+check("the cast as approved for movement: Hesk back 3+3, front 3+3 (2+2 with falling hair, whose front locks hang free for less of their length), beard 3", rigIs("thinning_locks", "long_full", OWN ? "back_l 3, back_r 3, side_l 2, side_r 2, beard 3" : "back_l 3, back_r 3, side_l 3, side_r 3, beard 3"), kinds("thinning_locks", "long_full"));
 check("the cast as approved for movement: Ena's braids 3 and 3", rigIs("buns_braids", undefined, "side_l 3, side_r 3"), kinds("buns_braids"));
 check("the cast as approved for movement: Tobb's tail on 4 bones", rigIs("top_knot_tail", undefined, "back_l 4"), kinds("top_knot_tail"));
 check("short hair hangs nowhere: no bones for the rough crop or the low knot; the short mop's back edge at most one bone a side", by("rough_crop").R.bones.length === 0 && by("low_knot").R.bones.length === 0 && by("short_mop").R.chains.every(c => c.n === 1), kinds("short_mop"));
@@ -148,7 +150,7 @@ const FIGS = [["tobb_dressed.glb", "man", "thinning_locks", "long_full"], ["tobb
   ["tobb_slots", "man", "thinning_locks", "long_full"], ["tobb_slots", "man", "back_braid"], ["tobb_slots", "man", "rough_crop"]];
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mbexport-")), made = [];
 for (const [file, who, style, beard] of FIGS) {
-  const bytes = file === "tobb_slots" ? SLOTTED : new Uint8Array(fs.readFileSync(path.join(D, file))), rep = HC.readFigure(bytes, rules), res = M.make(rep.head.V, style, LM, who, beard);
+  const bytes = file === "tobb_slots" ? SLOTTED : new Uint8Array(fs.readFileSync(path.join(D, file))), rep = HC.readFigure(bytes, rules), res = M.make(rep.head.V, style, LM, who, beard, OWN);
   const fig = G.parse(bytes), t = Date.now(), f = EX.figureFile(fig, rep, res, PNG), ms = Date.now() - t, hw = G.nodeWorlds(fig.json).world[rep.skel.nodes[rep.headBone]], h = EX.hairFile(rep, res, PNG, hw);
   made.push({ name: style + (beard ? " + " + beard : "") + " on " + file, file, fig, rep, res, f, h, ms, out: G.parse(f.bytes), hair: G.parse(h.bytes) });
 }

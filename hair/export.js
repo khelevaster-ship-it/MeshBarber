@@ -48,7 +48,7 @@
   // crowd: the crowd level instead (hair/crowd.js: the solids alone, fewer triangles, the same bones and weights)
   function skinned(res, head, headWorld, crowd) {
     let parts = GO.hairParts(res.H, res).filter(p => p[3]); const R = RIG.rig(res, parts), T = toFileFn(head);
-    if (crowd) { const c = CR.crowd(res, parts, R.weights); parts = c.parts; R.weights = c.weights; }
+    if (crowd) { const c = CR.level(res, parts, R); parts = c.parts; R.weights = c.weights; }
     // a bone's world: at its root, +Y along the bone (what Blender and most engines expect), +X toward the hair's left
     // as near as square allows, and the head bone's own scale on each axis
     const sc = [0, 1, 2].map(c => Math.hypot(headWorld[c * 4], headWorld[c * 4 + 1], headWorld[c * 4 + 2]));
@@ -83,15 +83,15 @@
 
   // the hair's materials, pictures, meshes, nodes and skin added to json; jointOf(k): the skin's joint for the rig's
   // joint k; returns the hair's mesh node indices
-  function addHair(json, A, sk, colour, png, joints, ibm) {
+  function addHair(json, A, sk, colour, png, joints, ibm, flow) {
     const off = k => (json[k] = json[k] || []).length;
-    const mSolid = off("materials"); json.materials.push({ name: "hair_solid", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], metallicFactor: 0, roughnessFactor: 0.75 }, doubleSided: true });
+    const mSolid = off("materials"); json.materials.push({ name: "hair_solid", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], metallicFactor: 0, roughnessFactor: flow ? 0.9 : 0.75 }, doubleSided: true });
     // the strand picture and the cut-out cards' material only where there are cards (the crowd level has none)
     if (sk.parts.some(p => p.uv)) {
       const img = off("images"); json.images.push({ bufferView: A.view(png), mimeType: "image/png", name: "hair_strands" });
       const smp = off("samplers"); json.samplers.push({ wrapS: 33071, wrapT: 33071, magFilter: 9729, minFilter: 9987 });
       const tex = off("textures"); json.textures.push({ source: img, sampler: smp });
-      json.materials.push({ name: "hair_cards", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], baseColorTexture: { index: tex }, metallicFactor: 0, roughnessFactor: 0.45 }, alphaMode: "MASK", alphaCutoff: 0.5, doubleSided: true });
+      json.materials.push({ name: "hair_cards", pbrMetallicRoughness: { baseColorFactor: [...colour, 1], baseColorTexture: { index: tex }, metallicFactor: 0, roughnessFactor: flow ? 0.7 : 0.45 }, alphaMode: "MASK", alphaCutoff: 0.5, doubleSided: true });
     }
     const skin = off("skins"); json.skins.push({ joints, inverseBindMatrices: A.acc(ibm, "MAT4", 5126) });
     if (json._skeleton !== undefined) { json.skins[skin].skeleton = json._skeleton; delete json._skeleton; }
@@ -232,7 +232,7 @@
     const headJ = bodySkin.joints.indexOf(hn), jOf = bones.map(b => joints.indexOf(b));
     for (const p of sk.parts) { p.Jf = new Uint16Array(p.J.length); for (let i = 0; i < p.J.length; i++) p.Jf[i] = p.W[i] > 0 || i % 4 === 0 ? (p.J[i] === 0 ? headJ : jOf[p.J[i] - 1]) : 0; }
     if (bodySkin.skeleton !== undefined) json._skeleton = bodySkin.skeleton;
-    const nodes = addHair(json, A, sk, res.colour, png, joints, ibm);
+    const nodes = addHair(json, A, sk, res.colour, png, joints, ibm, res.flow);
     const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat(nodes);
     const swing = swingOf(report, res, sk);
     json.extras = Object.assign({}, json.extras || {}, { meshbarber: extrasOf(res, sk) }, swing ? { swing } : {});
@@ -248,7 +248,7 @@
     const ibm = new Float32Array(joints.length * 16); ibm.set(ibmOf(hw)); sk.worlds.forEach((W, k) => ibm.set(ibmOf(W), (k + 1) * 16));
     for (const p of sk.parts) p.Jf = Uint16Array.from(p.J);
     json._skeleton = 0;
-    const nodes = addHair(json, A, sk, res.colour, png, joints, ibm); json.scenes[0].nodes = json.scenes[0].nodes.concat(nodes);
+    const nodes = addHair(json, A, sk, res.colour, png, joints, ibm, res.flow); json.scenes[0].nodes = json.scenes[0].nodes.concat(nodes);
     const swing = swingOf(report, res, sk);
     json.extras = Object.assign({ meshbarber: Object.assign(extrasOf(res, sk), { level: crowd ? "crowd" : "cast" }) }, swing ? { swing } : {});
     return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), parts: sk.parts.length, swing, tris: sk.parts.reduce((a, p) => a + p.F.length / 3, 0) };

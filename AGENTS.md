@@ -15,6 +15,13 @@ head. It is built in stages; the plan is in `docs/plan.md`.
   game's name and written by the file's own (`skel.roles`). The hair's origin is the head's middle line, not the file's.
 - Never commit a Mixamo or Ready Player Me character: they may be used but not passed on. Tests make their own
   (`test/mixamo_fixture.js`).
+- Two ways of making hair (`LOOKS` in `hair/maker.js`, picked by `own.look`): falling hair (`hair/flow.js`, what the page
+  starts with, approved by the owner 21 Dec 2026) and the first version (`hair/cards.js`). `make` with no look is the first
+  version, so old recipes, style files and pinned fingerprints hold. Falling hair's approved look is pinned in
+  `test/data/hair/approved_falling.json`: re-pin (`MESHBARBER_PIN=1 node test/flow_checks.js`) only after looking at every
+  style drawn beside the approved one, and show the owner any difference that can be seen.
+- Falling hair: a lock is cut before an ear, never pushed through it; hair stays above the brows; nothing hangs sideways or
+  flies off the body; braids lie on top of the loose hair. New detail comes out of the triangle budget, which thins evenly.
 - Every fix is a rule of the hair maker with its own check, never a setting for one character.
 - Every feature has a check, proven by breaking it: a check file lists its breaks in `BREAKS`, the feature reads
   `MESHBARBER_BREAK` (cores) or the page check copies the page with one edit (`test/page_checks.js`). `node test/prove.js`

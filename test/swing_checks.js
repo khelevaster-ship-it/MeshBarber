@@ -15,6 +15,8 @@ const BREAKS = {
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
+// the way of making hair these checks look at: the first version here, falling hair from flow_swing_checks.js
+const OWN = process.env.MESHBARBER_LOOK ? { look: process.env.MESHBARBER_LOOK } : undefined;
 
 const ROOT = path.join(__dirname, ".."), D = path.join(__dirname, "data");
 const HC = require("../head_core.js"), M = require("../hair/maker.js"), SW = require("../hair/spring.js");
@@ -46,13 +48,14 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 // the runs: the cast's movement rigs, and the styles on their own figures
 const RUNS = [["Hesk's hair (thinning locks, long beard)", tobb, "thinning_locks", "man", "long_full"], ["Tobb's top knot and tail", tobb, "top_knot_tail", "man"],
   ["the long back braid", tobb, "back_braid", "man"], ["the locks", tobb, "rope_locks", "man"], ["the boy's top knot and tail", boy, "top_knot_tail", "boy"]];
-const sims = RUNS.map(([name, rep, style, who, beard]) => { const res = M.make(rep.head.V, style, HC.LM, who, beard); return { name, rep, sim: SW.setup(rep, res) }; });
+if (OWN) RUNS.push(["pushed back hair with a short beard", tobb, "pushed_back", "man", "short_full"], ["the tail at the nape", tobb, "nape_tail", "man"]); // (every man's style that hangs)
+const sims = RUNS.map(([name, rep, style, who, beard]) => { const res = M.make(rep.head.V, style, HC.LM, who, beard, OWN); return { name, rep, sim: SW.setup(rep, res) }; });
 const hesk = sims[0];
 
 // 2. settings per chain as approved
 // (the slots as the shared skeleton names them; a tail or braid on its own sits in hair_back_l)
 const LOCKS = { hair_back_l: SW.FALL, hair_back_r: SW.FALL, hair_side_l: SW.SIDE, hair_side_r: SW.SIDE };
-const wants = [Object.assign({ hair_beard: SW.BEARD }, LOCKS), { hair_back_l: SW.TAIL }, { hair_back_l: SW.BRAID }, LOCKS, { hair_back_l: SW.TAIL }];
+const wants = [Object.assign({ hair_beard: SW.BEARD }, LOCKS), { hair_back_l: SW.TAIL }, { hair_back_l: SW.BRAID }, LOCKS, { hair_back_l: SW.TAIL }, Object.assign({ hair_beard: SW.BEARD }, LOCKS), { hair_back_l: SW.TAIL }];
 const wrong = []; sims.forEach((x, k) => { for (const c of x.sim.chains) { const w = wants[k][c.name]; if (!w || w.some((v, i) => Math.abs(c.chain.p[i] - (i === 3 ? v * x.sim.H.scale : v)) > 1e-12)) wrong.push(x.name + " " + c.name + " " + c.chain.p.map(v => +v.toFixed(3))); } });
 check("each chain swings with its approved settings: the back fall, the side locks, a braid, a tail, a beard (stiffness, the pull to hang, damping, how far it keeps off the body)", !wrong.length && sims.every(x => x.sim.chains.length), wrong.slice(0, 3).join("; ") || sims.map(x => x.sim.chains.length).join(", ") + " chains");
 
@@ -61,21 +64,7 @@ const restOff = sims.map(x => { const P = SW.player(x.sim), a = P.at(0), rest = 
 check("held still, the hair keeps exactly the shape it was made in (every bone tip within 0.01 mm after 2 s)", restOff.every(v => v < 0.01), restOff.map(v => v.toFixed(4) + " mm").join(", "));
 
 // 4. during the range of motion: it swings (not carried stiff), never deep in the body, and settles at the end
-function through(sim, opts) {
-  const P = SW.player(sim, opts), N = Math.round(SW.ROM.dur / SW.DT), tips = []; let lag = 0, inside = 0;
-  const rest = SW.restBones(sim);
-  for (let k = 0; k <= N; k++) {
-    const st = P.at(k * SW.DT), C = SW.carries(sim, { bones: [st.bones[0]] }, rest)[0]; tips.push(st.tips);
-    // how far each tip is from where the head would have carried it stiffly
-    let j = 0; for (const c of sim.chains) for (let i = 0; i < c.chain.n(); i++, j++) { const W = c.rest[i], r = [W[12] + W[4] * c.chain.len[i], W[13] + W[5] * c.chain.len[i], W[14] + W[6] * c.chain.len[i]]; lag = Math.max(lag, dist(SW.m4pt(C, r), st.tips[j])); }
-    // tips and middles inside the body's capsules by more than 3 mm (beyond what they rest at)
-    if (k % 6 === 0) { const caps = sim.caps.map(c => { const ca = SW.m4mul(st.body[sim.B.byName.get(c.ba)], SW.m4inv(sim.B.W[sim.B.byName.get(c.ba)])), cb = SW.m4mul(st.body[sim.B.byName.get(c.bb)], SW.m4inv(sim.B.W[sim.B.byName.get(c.bb)])); return { a: SW.m4pt(ca, c.a), b: SW.m4pt(cb, c.b), r: c.r }; });
-      let j2 = 0; for (const c of sim.chains) for (let i = 0; i < c.chain.n(); i++, j2++) { const Wb = st.bones[2 + j2], h = [Wb[12], Wb[13], Wb[14]], t = st.tips[j2], m = h.map((v, q) => 0.5 * (v + t[q]));
-        caps.forEach((K, kk) => { const lm = c.chain.capLimit ? Math.min(c.chain.capLimit[i * caps.length + kk], K.r) : K.r; for (const p of [t, m]) { const ab = K.b.map((v, q) => v - K.a[q]), L2 = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2, u = Math.min(1, Math.max(0, ((p[0] - K.a[0]) * ab[0] + (p[1] - K.a[1]) * ab[1] + (p[2] - K.a[2]) * ab[2]) / Math.max(L2, 1e-12))); const dd = dist(p, K.a.map((v, q) => v + ab[q] * u)); inside = Math.max(inside, Math.min(lm, K.r) - dd); } }); } }
-  }
-  const a = tips[N], b = tips[N - 12], speed = Math.max(...a.map((p, i) => dist(p, b[i]))) / (12 * SW.DT);
-  return { tips, lag, inside, speed };
-}
+const { through } = require("./swing_measure.js");
 const runs = sims.map(x => Object.assign({ name: x.name }, through(x.sim)));
 check("the hair swings: in the turns and the bend every style's tips trail the head by 2 cm or more", runs.every(r => r.lag > 0.02), runs.map(r => (r.lag * 100).toFixed(0) + " cm").join(", "));
 check("never deep in the body: no bone tip or middle more than 3 mm inside the head, neck, back, chest or shoulders through the range of motion", runs.every(r => r.inside < 0.003), runs.map(r => (r.inside * 1000).toFixed(1) + " mm").join(", "));
@@ -101,8 +90,8 @@ check("it settles: 1 s after the last sudden turn every tip moves under 1 cm a s
 
 // 8. the hair cases for the suite's shared spring cases (test/data/hair_spring_cases.json, MeshTailor's format 1, made by
 // tools/make_spring_cases.js): the file is what the tool makes now, each case is the shared spring's own answer, and a case run
-// from its kept inputs stays within 0.1 mm of the tool's own swing
-{ const SC = require("../spring_core.js"), data = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "hair_spring_cases.json"), "utf8"));
+// from its kept inputs stays within 0.1 mm of the tool's own swing (the cases are the first version's hair)
+if (!OWN) { const SC = require("../spring_core.js"), data = JSON.parse(fs.readFileSync(path.join(__dirname, "data", "hair_spring_cases.json"), "utf8"));
   const run = c => { const ch = new SC.Chain(c.chain.restRot, c.chain.restPos, c.chain.lens, c.params, c.chain.capLimit, c.chain.boneRadius); ch.init(c.init.R, c.init.t, c.init.gRest);
     return c.frames.map(f => { ch.step(data.step, f.R, f.t, f.down, f.caps); return ch.tail.map(v => v.slice()); }); };
   let worst = 0; for (const c of data.cases) run(c).forEach((fr, k) => fr.forEach((v, i) => { for (let d = 0; d < 3; d++) worst = Math.max(worst, Math.abs(v[d] - c.frames[k].joints[i][d])); }));

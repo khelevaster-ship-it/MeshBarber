@@ -86,11 +86,12 @@
   }
 
   // the chains: { name, sort, side, homes: pieces with their shares, line (middle line), L, n, bones }
-  function chains(H, rec) {
+  // few: falling hair, where a stray lock or two in front of a shoulder swings with the back, not as a chain of its own
+  function chains(H, rec, few) {
     const s = H.scale, Lv = levels(H), fp = freePieces(H, rec, Lv), C = H.C, list = [];
     const add = (name, sort, side, homes) => { if (homes.some(h => h.share > 0)) list.push({ name, sort, side, homes: homes.filter(h => h.share > 0) }); };
     // loose locks: the back fall's halves and the side locks, by where the free part lies
-    const falls = fp.filter(p => p.sort === "fall"), front = p => p.mid[0] > Lv.shoulderX, left = p => p.mid[1] - C[1];
+    const falls = fp.filter(p => p.sort === "fall"), left = p => p.mid[1] - C[1], ahead = p => p.mid[0] > Lv.shoulderX, some = few ? [1, -1].map(q => falls.filter(p => ahead(p) && (left(p) > 0 ? 1 : -1) === q).length >= 0.06 * falls.length) : [true, true], front = p => ahead(p) && some[left(p) > 0 ? 0 : 1];
     const soft = p => BRK === "hardhalves" ? (left(p) > 0 ? 1 : 0) : N.clip((left(p) + SOFT * s) / (2 * SOFT * s), 0, 1);
     add("back_l", "fall", "l", falls.filter(p => !front(p)).map(p => ({ p, share: soft(p) })));
     add("back_r", "fall", "r", falls.filter(p => !front(p)).map(p => ({ p, share: 1 - soft(p) })));
@@ -144,7 +145,8 @@
     return list;
   }
 
-  function weigh(H, list, V, F, src, uv) {
+  // A (the falling hair only): each point's own place along the path its piece was made round, 0 to 1
+  function weigh(H, list, V, F, src, uv, A) {
     const n = V.length / 3, J = new Uint16Array(n * 4), W = new Float32Array(n * 4), s = H.scale, R = REACH * s;
     for (let v = 0; v < n; v++) W[v * 4] = 1;
     // every hanging strand once, with the chains it belongs to (a back-fall strand near the middle: both halves); joint
@@ -165,6 +167,8 @@
       // the path it follows: the one it was made from, if that hangs; else each of up to 24 of its points (evenly through it) votes for the path nearest it, within reach
       const votes = new Map(), step = Math.max(1, Math.floor(pts.length / 24)), own = src && BRK !== "nosource" ? S.findIndex(e => e.p.ri === src[pts[0]]) : -1;
       if (own >= 0) votes.set(own, 1);
+      // falling hair: every piece has a path of its own, so one whose path does not hang stays on the head
+      else if (A) continue;
       // a solid not made round a hanging strand (the top's shell, a knot, a bun, the beard's root layer) sits on the head
       else if (src && !uv && BRK !== "shellvotes") continue;
       else for (let k = 0; k < pts.length; k += step) {
@@ -180,7 +184,7 @@
       // a tube (hair/head.js tube: rings of points round its path, then its two end points) gives
       // each ring one place along the path: the mean of its points' nearest places
       const tubeRing = !uv && BRK !== "norows" ? ringOf(pts, F, firstFace) : 0;
-      for (const v of pts) { if (byUv) { U[v] = (uv[v * 2 + 1] * Lp - e.p.s0) / e.p.L; exact[v] = 1; } else { const p = [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]], [, bi] = near(e, p[0], p[1], p[2]); U[v] = (e.sq[bi] - e.p.s0) / e.p.L; } follow[v] = e; }
+      for (const v of pts) { if (byUv) { U[v] = ((A && BRK !== "flowplace" ? A[v] : uv[v * 2 + 1]) * Lp - e.p.s0) / e.p.L; exact[v] = 1; } else { const p = [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]], [, bi] = near(e, p[0], p[1], p[2]); U[v] = (e.sq[bi] - e.p.s0) / e.p.L; } follow[v] = e; }
       if (tubeRing) {
         const m = (pts.length - 2) / tubeRing, at = [];
         // a tube round its own path has a ring at each of the path's points: that point's place, exactly (a path that
@@ -191,7 +195,7 @@
       }
     }
     // a card's points across one row (the same place along the card) share one place along the path: their mean
-    if (uv && src && BRK !== "norows") {
+    if (uv && src && !A && BRK !== "norows") {
       const rows = new Map(); for (let v = 0; v < n; v++) if (follow[v]) { const k = src[v] + ":" + uv[v * 2 + 1]; if (!rows.has(k)) rows.set(k, []); rows.get(k).push(v); }
       for (const r of rows.values()) { let m = 0; for (const v of r) m += U[v]; m /= r.length; for (const v of r) U[v] = m; }
     }
@@ -225,9 +229,9 @@
   // the whole rig for a made hair: chains (with bones) and, for each part to be written, its weights
   // bones: hair_root first (at the head bone, with no weight of its own; only if anything hangs), then each chain's
   function rig(res, parts) {
-    const H = res.H, list = chains(H, (res.info && res.info.rec) || res.rec);
+    const H = res.H, list = chains(H, (res.info && res.info.rec) || res.rec, res.flow);
     const bones = list.length ? [{ name: "hair_root", root: true }].concat(list.reduce((a, c) => a.concat(c.bones), [])) : [];
-    return { chains: list, bones, weights: parts.map(([, V, F, e]) => weigh(H, list, V, F, e && e.R, e && e.uv)) };
+    return { chains: list, bones, weights: parts.map(([, V, F, e]) => weigh(H, list, V, F, e && e.R, e && e.uv, e && e.A)) };
   }
 
   const api = { rig, chains, weigh, freePieces, levels, MAX_BONES, MAX_PER_CHAIN, SLOTS, SLOT_SIZE, FREE_MIN, BONE_LEN, BAND, HANGS };

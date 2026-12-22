@@ -11,6 +11,7 @@
 (function crowdSource(root) {
   const NODE = typeof module !== "undefined" && module.exports;
   const req = (p, g) => (NODE ? require(p) : root[g]);
+  const FL = req("./flow.js", "MeshBarberFlow"), GO = req("./glb_out.js", "MeshBarberGlbOut"), RIG = req("./rig.js", "MeshBarberRig");
   const D = req("./decimate.js", "MeshBarberDecimate"), HD = req("./head.js", "MeshBarberHead");
   const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
   const CROWD = { hair: 3000, beard: 800 }, EDGE_DEG = 8, ON_LINE_DEG = 0.5, FRINGE_DEG = 12;
@@ -139,7 +140,20 @@
     return out;
   }
 
-  const api = { CROWD, CARD_SHADE, STRAY, FRINGE_DEG, crowd, smoothEdge, trimCards, edgePoints };
+  // falling hair (hair/flow.js) is made light by its own maker: the same strands on the same paths, fewer and wider, as
+  // plain ribbons; weighed on the cast hair's own bones. chains: the cast hair's (hair/rig.js)
+  function lightCrowd(res, chains) {
+    const lt = res.light(BRK === "crowdbudget" ? { hair: Infinity, beard: Infinity } : CROWD), sh = BRK === "crowdshade" ? 1 : FL.plainShade(), out = { parts: [], weights: [], keep: [], from: [] };
+    for (const [nm, V, F, e] of GO.hairParts(res.H, lt)) {
+      if (!e) continue; out.weights.push(RIG.weigh(res.H, chains, V, F, e.R, e.uv, e.A));
+      out.parts.push([nm.replace(/^hair_(solid|cards)_(.*)$/, "hair_crowd_$2_$1"), V, F, { N: e.N, C: e.uv ? e.C.map(x => x * sh) : e.C, R: e.R }]); out.from.push(nm);
+    }
+    return out;
+  }
+  // the crowd level of either look, from the cast hair's parts and rig
+  const level = (res, parts, R) => (res.flow ? lightCrowd(res, R.chains) : crowd(res, parts, R.weights));
+
+  const api = { level, CROWD, CARD_SHADE, STRAY, FRINGE_DEG, crowd, smoothEdge, trimCards, edgePoints };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberCrowd = api;
 })(typeof window !== "undefined" ? window : null);

@@ -46,7 +46,7 @@
     const parts = [["body", H.v, Int32Array.from(bodyF), null]], c = res.cards;
     CA.GROUPS.forEach((gn, gi) => {
       let [V, F, e] = subOf(cv, cf, sg, { C: cc, N: Ns, R: sr }, gi); if (F.length) parts.push(["hair_solid_" + gn, V, F, e]);
-      [V, F, e] = subOf(c.V, c.F, c.G, { C: c.C, uv: c.uv, T: c.T, N: c.N, R: c.R ? Float64Array.from(c.R) : new Float64Array(c.V.length / 3).fill(-1) }, gi); if (F.length) parts.push(["hair_cards_" + gn, V, F, e]);
+      [V, F, e] = subOf(c.V, c.F, c.G, { C: c.C, uv: c.uv, T: c.T, N: c.N, R: c.R ? Float64Array.from(c.R) : new Float64Array(c.V.length / 3).fill(-1), ...(c.A ? { A: c.A } : {}) }, gi); if (F.length) parts.push(["hair_cards_" + gn, V, F, e]);
     });
     return parts;
   }

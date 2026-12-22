@@ -79,7 +79,7 @@
     clearFigure();
     S.figure = { name: file.name, bytes, report, object: null };
     S.who = MK.WHO.includes(who) ? who : ""; // who this is: said by the user (the test model is a man), never guessed
-    if (S.style && !(S.who && MK.fits(MK.styleById(S.style), S.who))) { S.style = ""; S.own = {}; }
+    if (S.style && !(S.who && MK.fits(MK.styleById(S.style), S.who))) { S.style = ""; S.own = lookOnly(); }
     $("modelInfo").textContent = file.name;
     S.wornPick = {}; try { await showFigureFile(); } catch (e) { /* the card still says what is wrong with the file */ }
     Suite.setDone(report.ok && !report.any ? ["dress"] : []); // a figure on MeshTailor's skeleton has been dressed there
@@ -202,11 +202,12 @@
     const bb = $("beards"), men = S.who && MK.beardAllowed(S.who); bb.hidden = !men; $("beardLabel").hidden = !men;
     bb.innerHTML = men ? [["", "The style's own"], ["none", "No beard"]].concat(MK.BEARDS.map(b => [b.id, b.name])).map(([id, nm]) => '<button data-beard="' + id + '" aria-pressed="false">' + esc(nm) + "</button>").join("") : "";
     for (const b of bb.children) { b.addEventListener("click", () => pickBeard(b.dataset.beard)); const on = b.dataset.beard === S.beard; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+    showLooks();
   }
   async function pickBeard(id) { if (id && !(S.who && MK.beardAllowed(S.who) && (id === "none" || MK.beardById(id)))) return null; S.beard = id; showStyles(); if (S.style) await makeHair(S.style); remember(); return S.hair; }
   async function setWho(w) {
     if (!MK.WHO.includes(w)) return; S.who = w; if (!MK.beardAllowed(w)) S.beard = "";
-    if (S.style && !MK.fits(MK.styleById(S.style), w)) { S.style = ""; S.own = {}; clearHair(); showHairInfo(); drawHead(); }
+    if (S.style && !MK.fits(MK.styleById(S.style), w)) { S.style = ""; S.own = lookOnly(); clearHair(); showHairInfo(); drawHead(); }
     showStyles(); remember();
   }
   function clearHair() {
@@ -214,10 +215,10 @@
     while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     S.hair = null;
   }
-  let atlasTex = null;
-  function strandTexture() { // the strand picture (grey strands, cut out by alpha), made once from its seed
-    if (atlasTex) return atlasTex;
-    const a = window.MeshBarberCards.atlas(); atlasTex = new THREE.DataTexture(a.rgba, a.width, a.height, THREE.RGBAFormat);
+  const atlasTexs = new Map(), atlasOf = res => res.atlas || window.MeshBarberCards.atlas(); // (falling hair has a strand picture of its own)
+  function strandTexture(res) { // the strand picture (grey strands, cut out by alpha), made once from its seed
+    const a = atlasOf(res); let atlasTex = atlasTexs.get(a); if (atlasTex) return atlasTex;
+    atlasTexs.set(a, atlasTex = new THREE.DataTexture(a.rgba, a.width, a.height, THREE.RGBAFormat)); if (res.flow) atlasTex.anisotropy = 8;
     atlasTex.encoding = THREE.sRGBEncoding; atlasTex.magFilter = THREE.LinearFilter; atlasTex.minFilter = THREE.LinearMipmapLinearFilter; atlasTex.generateMipmaps = true;
     atlasTex.wrapS = atlasTex.wrapT = THREE.ClampToEdgeWrapping; atlasTex.flipY = false; atlasTex.needsUpdate = true; return atlasTex;
   }
@@ -225,7 +226,7 @@
   // the crowd version's parts, for the view (the same as the export's crowd file)
   function crowdParts(res) {
     const parts = MK.parts(res).filter(p => p[3]), R = window.MeshBarberRig.rig(res, parts);
-    return window.MeshBarberCrowd.crowd(res, parts, R.weights).parts;
+    return window.MeshBarberCrowd.level(res, parts, R).parts;
   }
   function hairMeshes(res, head, crowd) {
     const fr = head.frame, u = 1 / head.units, M = new THREE.Matrix4().makeBasis(new THREE.Vector3(...fr.x), new THREE.Vector3(...fr.y), new THREE.Vector3(...fr.z));
@@ -237,8 +238,10 @@
       geo.setAttribute("normal", new THREE.Float32BufferAttribute(Float32Array.from(e.N), 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(Float32Array.from(e.C), 3));
       geo.setIndex(new THREE.Uint32BufferAttribute(Uint32Array.from(F), 1));
       let mat;
-      if (e.uv) { geo.setAttribute("uv", new THREE.Float32BufferAttribute(Float32Array.from(e.uv), 2)); mat = new THREE.MeshStandardMaterial({ color: col, map: strandTexture(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0, roughness: 0.45 }); }
-      else mat = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, side: THREE.DoubleSide, metalness: 0, roughness: 0.75 });
+      if (e.uv) geo.setAttribute("uv", new THREE.Float32BufferAttribute(Float32Array.from(e.uv), 2));
+      if (e.uv && res.flow) { geo.setAttribute("hairT", new THREE.Float32BufferAttribute(Float32Array.from(e.T), 3)); mat = window.MeshBarberShade.material(THREE, { color: col, map: strandTexture(res) }); }
+      else if (e.uv) { mat = new THREE.MeshStandardMaterial({ color: col, map: strandTexture(res), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, metalness: 0, roughness: 0.45 }); }
+      else mat = new THREE.MeshStandardMaterial({ color: col, vertexColors: true, side: THREE.DoubleSide, metalness: 0, roughness: res.flow ? 0.9 : 0.75 });
       const m = new THREE.Mesh(geo, mat); m.name = nm; m.frustumCulled = false; g.add(m);
     }
     return g;
@@ -264,12 +267,12 @@
     return line;
   }
   /* ---------- export: the figure's file with the hair, or the hair alone (hair/export.js) ---------- */
-  let pngCache = null;
-  async function strandPng() { // the strand picture as a PNG, deflated by the browser
-    if (pngCache) return pngCache;
-    const a = window.MeshBarberCards.atlas(), raw = window.MeshBarberExport.pngScanlines(a.rgba, a.width, a.height);
+  const pngCache = new Map();
+  async function strandPng(res) { // the strand picture as a PNG, deflated by the browser
+    const a = atlasOf(res); if (pngCache.has(a)) return pngCache.get(a);
+    const raw = window.MeshBarberExport.pngScanlines(a.rgba, a.width, a.height);
     const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
-    return (pngCache = window.MeshBarberExport.pngFile(a.width, a.height, z));
+    const png = window.MeshBarberExport.pngFile(a.width, a.height, z); pngCache.set(a, png); return png;
   }
   function save(bytes, name) { const u = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
   // the view shows the crowd version in place of the cast hair (the hair is rebuilt from the same recipe)
@@ -281,7 +284,7 @@
   function clearHairMeshesOnly() { stopSwing(); while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
   async function exportHair(which) {
     const h = S.hair, f = S.figure; if (!h || !f || !f.report.ok) return null;
-    const EX = window.MeshBarberExport, png = await strandPng(), fig = GlbCore.parse(f.bytes), base = f.name.replace(/\.glb$/i, "");
+    const EX = window.MeshBarberExport, png = await strandPng(h.res), fig = GlbCore.parse(f.bytes), base = f.name.replace(/\.glb$/i, "");
     let out;
     if (which === "figure") out = EX.figureFile(fig, f.report, h.res, png, wornOff());
     else { const hw = GlbCore.nodeWorlds(fig.json).world[f.report.skel.nodes[f.report.headBone]]; out = EX.hairFile(f.report, h.res, png, hw, which === "crowd"); }
@@ -351,13 +354,25 @@
     const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = ""; $("swingCard").hidden = !h; showOwn();
     el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
   }
-  async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; if (id !== S.style) S.own = {}; S.style = id; showStyles(); await makeHair(id); showOwn(); remember(); return S.hair; }
+  async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; if (id !== S.style) S.own = lookOnly(); S.style = id; showStyles(); await makeHair(id); showOwn(); remember(); return S.hair; }
 
   /* ---------- your own style (plan stage 7): length, volume, colour, new locks in one area; a style file ---------- */
-  S.own = {};
+  S.own = { look: MK.LOOK };
+  function lookOnly() { return S.own.look ? { look: S.own.look } : {}; } // no changes, the same way of making the hair
   const AREA_NAMES = { fringe: "Fringe", crown: "Crown", left_side: "Left side", right_side: "Right side", back: "Back", nape: "Nape" };
   const hexOf = c => "#" + new THREE.Color().setRGB(c[0], c[1], c[2]).getHexString();
+  // how the hair is made: falling hair or the first version, for every style
+  function showLooks() {
+    const lb = $("looks"), look = (S.own && S.own.look) || ""; lb.hidden = $("looksLabel").hidden = !S.who;
+    if (!lb.children.length) {
+      lb.innerHTML = MK.LOOKS.map(x => '<button data-look="' + x.id + '" title="' + esc(x.words) + '">' + esc(x.name) + "</button>").join("");
+      for (const b of lb.children) b.addEventListener("click", () => pickLook(b.dataset.look));
+    }
+    for (const b of lb.children) { const on = look === b.dataset.look; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+  }
+  async function pickLook(id) { S.own = MK.cleanOwn(Object.assign({}, S.own, { look: id || undefined })); showLooks(); if (S.style) await makeHair(S.style); showOwn(); remember(); return S.hair; }
   function showOwn() {
+    showLooks();
     const card = $("ownCard"); card.hidden = !S.hair; if (card.hidden) return;
     const o = MK.cleanOwn(S.own), L = o.length || 0, Vp = Math.round((o.volume || 1) * 100);
     $("ownLength").value = String(L); $("ownLengthVal").textContent = L ? (L > 0 ? "+" : "") + L + " cm" : "as the style";
@@ -379,7 +394,7 @@
     const rb = $("ownRolls");
     if (!rb.children.length) { rb.innerHTML = MK.AREAS.map(a => '<button data-area="' + a + '">' + AREA_NAMES[a] + "</button>").join(""); for (const b of rb.children) b.addEventListener("click", () => rollArea(b.dataset.area)); }
     for (const b of rb.children) { const n = (o.rolls || {})[b.dataset.area] || 0; b.textContent = AREA_NAMES[b.dataset.area] + (n ? " (" + n + ")" : ""); }
-    $("ownInfo").textContent = Object.keys(o).length ? "Your changes: " + ownWords(o) + "." : "No changes yet: this is the built-in style.";
+    $("ownInfo").textContent = Object.keys(o).some(k => k !== "look") ? "Your changes: " + ownWords(o) + "." : "No changes yet: this is the built-in style.";
   }
   function ownWords(o) {
     const w = [];
@@ -398,7 +413,7 @@
   function rollArea(a) { const r = Object.assign({}, (MK.cleanOwn(S.own).rolls || {})); r[a] = (r[a] || 0) + 1; return setOwn({ rolls: r }); }
   function saveStyleFile() {
     if (!S.style || !S.who) return null;
-    const j = MK.styleFile(S.style, S.who, S.beard, S.own), name = S.style + (Object.keys(j.own).length ? "_own" : "") + ".meshbarber-style.json";
+    const j = MK.styleFile(S.style, S.who, S.beard, S.own), name = S.style + (Object.keys(j.own).some(k => k !== "look") ? "_own" : "") + ".meshbarber-style.json";
     const u = URL.createObjectURL(new Blob([JSON.stringify(j, null, 1)], { type: "application/json" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
     toast("Saved " + name + ".", 2500); return j;
   }
@@ -414,7 +429,7 @@
   $("ownVolume").addEventListener("change", e => setOwn({ volume: +e.target.value / 100 }));
   $("ownVolume").addEventListener("input", e => { const v = +e.target.value; $("ownVolumeVal").textContent = v !== 100 ? v + "%" : "as the style"; });
   $("ownColour").addEventListener("change", e => { const c = new THREE.Color(e.target.value); setOwn({ colour: [c.r, c.g, c.b] }); });
-  $("ownReset").addEventListener("click", () => { S.own = {}; if (S.style) makeHair(S.style).then(() => { showOwn(); remember(); }); });
+  $("ownReset").addEventListener("click", () => { S.own = lookOnly(); if (S.style) makeHair(S.style).then(() => { showOwn(); remember(); }); });
   $("ownSave").addEventListener("click", () => saveStyleFile());
   $("ownOpen").addEventListener("click", () => $("ownFile").click());
   $("ownFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) openStyleFile(f); });
@@ -427,7 +442,7 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, own: S.own, at: Date.now() }, "last");
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, own: S.own, looks: true, at: Date.now() }, "last");
         await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
@@ -435,7 +450,7 @@
   async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
-    if (w.step) S.step = w.step; S.style = w.style || ""; S.beard = w.beard || ""; S.own = MK.cleanOwn(w.own);
+    if (w.step) S.step = w.step; S.style = w.style || ""; S.beard = w.beard || ""; S.own = MK.cleanOwn(w.own); if (!w.looks) S.own.look = MK.LOOK; // (kept from before there were two ways of making hair)
     await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
   }
   $("resume").addEventListener("click", resume);
@@ -592,7 +607,7 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, setWorn, wornOff, loadTestModel, setStep, pickStyle, pickBeard, exportHair, showCrowdView, playSwing, setOwn, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
+  window.__meshbarberApi = { openFigure, setWorn, wornOff, loadTestModel, setStep, pickStyle, pickBeard, exportHair, showCrowdView, playSwing, setOwn, pickLook, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();
