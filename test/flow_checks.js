@@ -18,6 +18,7 @@ const BREAKS = {
   flowface: "loose hair not kept off the face",
   flowlips: "a moustache over the lips",
   flowchest: "a beard's hair rooted on the neck and chest",
+  flowspeck: "a beard's dark layer thinned so far that the skin comes through it in specks",
   flownape: "a beard's hair rooted behind the ears, on the back of the neck",
   flowkink: "hairs that double back on themselves kept",
   flowlocks: "neighbouring hairs not drawn together into locks that sway as one",
@@ -72,6 +73,8 @@ bad = runs.filter(x => x.f.fringe < 0); check("a fringe stops above the brows", 
 bad = hair.filter(x => x.f.cheek > 0.05); bad = bad.concat(hair.filter(x => x.id === "thinning_locks" && x.f.cheek > 0.023)); check("loose hair keeps off the face: between the eyes and the chin never more than 5 cm in front of the ears, a balding man's side locks 2.3 cm", !bad.length, list(bad, x => x.name + " " + mm(x.f.cheek)) || "most " + mm(most(x => x.f.cheek, hair)));
 bad = beards.filter(x => x.f.lips); check("no beard hair across the lips", !bad.length, list(bad, x => x.name + " " + x.f.lips));
 bad = beards.filter(x => (x.m = Q.corners(x.r)) > 0.003); check("no bare skin in a beard beside the corners of the mouth", !bad.length, list(bad, x => x.name + " " + (100 * x.m).toFixed(1) + "% bare") || "most bare " + (100 * most(x => x.m, beards)).toFixed(1) + "%");
+for (const x of beards) x.k = Q.specks(x.r);
+bad = beards.filter(x => !(x.k < 0.02)); check("no specks of skin through a beard: its dark layer lies over the skin all across (over 98% of it or more)", !bad.length, list(bad, x => x.name + " " + (100 * x.k).toFixed(1) + "% through") || "most through " + (100 * most(x => x.k, beards)).toFixed(1) + "%");
 bad = beards.filter(x => x.f.chest); check("no beard hair rooted on the neck's front or the chest", !bad.length, list(bad, x => x.name + " " + x.f.chest));
 bad = beards.filter(x => x.f.nape); check("no beard hair rooted behind the ears or on the back of the neck", !bad.length, list(bad, x => x.name + " " + x.f.nape));
 bad = runs.filter(x => x.f.bend > 0.01 * x.r.rec.length); check("no hair doubles back on itself (turns over 70 degrees within 2 cm: under 1 in 100)", !bad.length, list(bad, x => x.name + " " + x.f.bend + " of " + x.r.rec.length) || "most " + most(x => x.f.bend, runs));

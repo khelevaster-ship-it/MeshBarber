@@ -643,7 +643,7 @@
     }
     const mine = strands.filter(e => e.group === "beard" && e.sort !== "beard_edge" && e.sort !== "beard_under" && !e.must); if (long > 0.05) lockUp(X, mine, R.defaultRng([X.st.seed, 924]), 5, 0.6);
     // its dark inside, close to the skin under the hairs
-    const top = scalp(X, 4, (p, m) => (0.0002 + 0.002 * ramp(m, 4, 12)) * s, 0.5, 420, mg), nv = top.V.length / 3; if (!top.F.length) return;
+    const rough = BRK === "flowspeck", top = scalp(X, 4, (p, m) => ((rough ? 0.0002 : 0.0005) + 0.002 * ramp(m, 4, 12)) * s, 0.5, rough ? 420 : 740, mg, rough ? 0.0007 : 0.0004 /* thinned by less than it stands off, so no skin comes through */), nv = top.V.length / 3; if (!top.F.length) return;
     const uv = new Float64Array(nv * 2), T = new Float64Array(nv * 3); for (let i = 0; i < nv; i++) { const p = N.row(top.V, i), a = (p[1] - H.C[1]) / (0.03 * s) + 8, q = Math.abs(a - 2 * Math.round(a / 2)); uv[i * 2] = (6.05 + 0.9 * q) / TILES; uv[i * 2 + 1] = clip((f.nz + 0.06 * s - p[2]) / (0.2 * s), 0.01, 0.99); T.set(unit(tangent([0.2, 0, -1], N.row(top.N, i))), i * 3); }
     solids.push({ name: "beard_layer", group: "beard", path: { kind: "beard_shell", P: top.V, F: top.F, w: null, lift: null }, make: () => [X.lite ? plainLayer(X, mg) : Object.assign({}, top, { uv, T, A: new Float64Array(nv) })] });
   }

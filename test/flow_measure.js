@@ -126,4 +126,24 @@ function corners(r, past) {
   }
   return n ? open / n : 1;
 }
-module.exports = { LM, read, CAST, row, skinOf, bare, through, gravity, braids, face, corners };
+// a beard's dark layer against the skin it covers: at how much of that skin the layer lies under it, so the skin shows
+// through as bare specks. Looked at straight out from the skin, four places on every triangle
+function specks(r) {
+  const H = r.H, s = H.scale, V = H.v, Nn = H.n, T = H.tri, L = r.rec.find(e => e.kind === "beard_shell"), cell = 0.01 * s, near = 0.0035 * s, g = new Map(); if (!L) return null;
+  const P = L.P, F = L.F, at = x => Math.floor(x / cell);
+  for (let t = 0; t < F.length; t += 3) {
+    const q = [0, 1, 2].map(k => row(P, F[t + k])), lo = [0, 1, 2].map(k => at(Math.min(q[0][k], q[1][k], q[2][k]) - near)), hi = [0, 1, 2].map(k => at(Math.max(q[0][k], q[1][k], q[2][k]) + near));
+    for (let a = lo[0]; a <= hi[0]; a++) for (let b = lo[1]; b <= hi[1]; b++) for (let c = lo[2]; c <= hi[2]; c++) { const k = a + "," + b + "," + c; if (!g.has(k)) g.set(k, []); g.get(k).push(q); }
+  }
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const hit = (o, d, [a, b, c]) => { const e1 = sub(b, a), e2 = sub(c, a), h = cross(d, e2), det = dot(e1, h); if (Math.abs(det) < 1e-14) return null; const x = sub(o, a), u = dot(x, h) / det; if (u < 0 || u > 1) return null; const k = cross(x, e1), v = dot(d, k) / det; return v < 0 || u + v > 1 ? null : dot(e2, k) / det; };
+  let n = 0, bare = 0;
+  for (let t = 0; t < T.length; t += 3) if (H.body[T[t]] && H.body[T[t + 1]] && H.body[T[t + 2]]) for (const w of [[0.34, 0.33, 0.33], [0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8]]) {
+    const mid = A => [0, 1, 2].map(k => w[0] * A[T[t] * 3 + k] + w[1] * A[T[t + 1] * 3 + k] + w[2] * A[T[t + 2] * 3 + k]), p = mid(V), d = mid(Nn); let best = null;
+    for (const q of g.get(p.map(at).join()) || []) { const x = hit(p, d, q); if (x !== null && Math.abs(x) < near && (best === null || x > best)) best = x; }
+    if (best !== null) { n++; if (best < 0) bare++; }
+  }
+  return n ? bare / n : 1;
+}
+
+module.exports = { LM, read, CAST, row, skinOf, bare, specks, through, gravity, braids, face, corners };
