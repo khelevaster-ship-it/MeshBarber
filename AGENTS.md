@@ -27,6 +27,10 @@ head. It is built in stages; the plan is in `docs/plan.md`.
   `MESHBARBER_BREAK` (cores) or the page check copies the page with one edit (`test/page_checks.js`). `node test/prove.js`
   must say "all checks pass and every break is caught".
 - New controls never change an existing one (keys, mouse, touch). The view controls are MeshTailor's.
+- A figure in a zip carries other tools' work (`pipeline.json`, `pipeline_core.js`): MeshBarber writes only its own part
+  (`hair`), its step and the figure, and sends every other part and file on untouched, known or not. The export may only add
+  to the figure's file, all in one stretch at its end, and any old entry it changes must be put back by `hairOff`
+  (`hair/export.js`, `test/hair_off_checks.js`).
 - Shared files (`test/shared_pins.txt`) are changed only in their home repo, synced with `tools/sync_shared.py`, and
   re-pinned in every tool in the same piece of work.
 - `skeleton_names.js`, `head/landmarks.js`, `head/head_template.js` and `test_model/` are generated (`tools/`); don't edit them by hand.

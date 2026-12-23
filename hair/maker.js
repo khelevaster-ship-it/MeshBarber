@@ -121,7 +121,7 @@
     else if (beard) { const b = beardById(beard); if (!b) throw new Error("No beard called " + beard + "."); if (!beardAllowed(who)) throw new Error("Only men get beards."); st.beard = JSON.parse(JSON.stringify(b.beard)); }
     if (st.beard && st.beard.on && !beardAllowed(who)) st.beard.on = false;
     const b = body(), H = new HD.Head(V, b.tri, b.skin, LM, head && head.on ? head : undefined), t = Date.now(), falling = cleanOwn(own).look === "falling" && BRK !== "nolook", res = (falling ? FL : CA).build(H, st, LM);
-    res.ms = Date.now() - t; res.H = H; res.style = style; res.colour = st.colour; res.who = who; res.beard = !!(st.beard && st.beard.on); res.own = cleanOwn(own);
+    res.ms = Date.now() - t; res.H = H; res.style = style; res.colour = st.colour; res.who = who; res.beard = !!(st.beard && st.beard.on); res.own = cleanOwn(own); res.recipe = styleFile(style.id, who, beard, own);
     return res;
   }
   // the hair as the offline maker's .glb (png: the strand picture's PNG bytes; the fingerprint leaves pictures out)

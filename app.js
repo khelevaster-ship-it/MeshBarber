@@ -28,7 +28,8 @@
 
   /* ---------- state ---------- */
   const S = {
-    figure: null,          // { name, bytes, report, object }
+    figure: null,          // { name, bytes, report, object, had: it came with hair from here (off it now), base: the name its exports start with }
+    pack: null, packSaved: false, // what came with the figure from the other tools: { files, manifest, path } (carry), and whether this browser has kept it
     unit: 1, orbit: { target: new THREE.Vector3(0, 0.9, 0), az: 0, el: 0.1, dist: 3.2 }, home: null, zoomMax: 12,
     step: "full", showScalp: true, showMarks: true, readMs: 0,
     style: "", beard: "", hair: null, who: "",  // the built-in style shown ("" for none) and what the maker made: { id, ms, headTris, meshes }
@@ -70,24 +71,35 @@
 
   /* ---------- opening a figure ---------- */
   function rules() { return window.MeshBarberSkeleton; }
-  async function openFigure(file, who) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  // who: said by the person, or left out; came: what came with the figure in a zip (carry); kept: the figure as this browser kept it
+  async function openFigure(file, who, came, kept) {
+    let bytes = new Uint8Array(await file.arrayBuffer());
     showLoading("Reading " + file.name + "…");
     await new Promise(r => setTimeout(r, 20));
+    // a figure that comes back with hair from here: that hair is taken off, and grown again the same, so it can be changed
+    let had = null; try { had = window.MeshBarberExport.hairOff(bytes); } catch (e) { /* not a file of ours after all */ } if (had) bytes = had.bytes;
     const t0 = performance.now(), report = HeadCore.readFigure(bytes, rules());
     S.readMs = performance.now() - t0;
     clearFigure();
-    S.figure = { name: file.name, bytes, report, object: null };
+    S.figure = { name: file.name, bytes, report, object: null, had: !!had, base: (kept && kept.base) || baseOf(file.name, had) }; S.pack = came || null; S.packSaved = !!kept;
+    if (!kept && useRecipe((had && had.recipe) || (came && came.manifest && came.manifest.hair && came.manifest.hair.recipe))) who = S.who;
     S.who = MK.WHO.includes(who) ? who : ""; // who this is: said by the user (the test model is a man), never guessed
     if (S.style && !(S.who && MK.fits(MK.styleById(S.style), S.who))) { S.style = ""; S.own = lookOnly(); }
     $("modelInfo").textContent = file.name;
     S.wornPick = {}; try { await showFigureFile(); } catch (e) { /* the card still says what is wrong with the file */ }
-    Suite.setDone(report.ok && !report.any ? ["dress"] : []); // a figure on MeshTailor's skeleton has been dressed there
+    Suite.setDone(doneSteps()); showCarried();
     frameFigure(); showReport(); showWorn(); drawHead(); showStyles(); if (S.style) await makeHair(S.style);
     $("empty").hidden = true; $("app").classList.remove("nomodel");
     S.figure.done = true; hideLoading(); firstGuide(); kick(800); remember();
     return report;
   }
+  // the style, beard and changes a figure's hair was made with, taken up again (a style file; false for none, or one not for us)
+  function useRecipe(r) { if (!r) return false; try { takeUp(MK.readStyleFile(r)); return true; } catch (e) { return false; } }
+  function takeUp(f) { S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : ""; S.own = f.own; S.style = f.style; }
+  // the steps this figure has been through, ticked in the bar: what its pipeline.json says, and a figure on MeshTailor's
+  // skeleton has been dressed there
+  function doneSteps() { const r = S.figure && S.figure.report, m = S.pack && S.pack.manifest; return [...new Set(((m && m.steps) || []).map(x => x.id).concat(r && r.ok && !r.any ? ["dress"] : []))]; }
+  function showCarried() { const m = S.pack && S.pack.manifest, t = m ? PipelineCore.carries(m) : ""; $("carries").textContent = t ? "This file carries: " + t : ""; $("carries").hidden = !t; }
   // the figure in the view: its own file, without the old hair or hat taken off its head (the same as the export leaves out)
   function wornOff() {
     const r = S.figure && S.figure.report; if (!r || !r.ok || !r.worn) return [];
@@ -110,7 +122,7 @@
   async function setWorn(id, off) { stopSwing(); S.wornPick[id] = !!off; await showFigureFile(); showWorn(); kick(600); return wornOff(); }
   function clearFigure() {
     while (root.children.length) root.remove(root.children[0]);
-    clearMarks(); clearHair(); S.figure = null; if (pinNotes) pinNotes.set(null);
+    clearMarks(); clearHair(); S.figure = null; S.pack = null; if (pinNotes) pinNotes.set(null);
   }
   function clearMarks() { while (marks.children.length) { const m = marks.children[0]; marks.remove(m); if (m.geometry) m.geometry.dispose(); } }
   // the view opens on the head (a hair tool); F shows the whole figure
@@ -142,7 +154,7 @@
       v.className = "verdict no"; v.innerHTML = "<b>" + esc(r.title) + "</b><div class=\"repair\">" + esc(r.repair) + "</div>";
       $("stepCard").hidden = true; $("markKey").hidden = true; $("speedNote").textContent = ""; return;
     }
-    v.className = "verdict ok"; v.innerHTML = "<b>" + esc(r.say[0]) + "</b>" + r.say.slice(1).map(s => "<div class=\"repair\">" + esc(s) + "</div>").join("");
+    v.className = "verdict ok"; v.innerHTML = "<b>" + esc(r.say[0]) + "</b>" + r.say.slice(1).concat(S.figure.had ? ["It came with hair from MeshBarber. That hair is off the file" + (S.style ? " and grown again here, so you can change it." : "; pick a style to grow it again.")] : []).map(s => "<div class=\"repair\">" + esc(s) + "</div>").join("");
     $("stepCard").hidden = false; showStep();
     const mk = $("markKey"); mk.hidden = false; mk.innerHTML = Object.entries(MARK_NAMES).map(([k, nm]) => "<span style=\"--c:" + MARK_COLOURS[k] + "\">" + nm + "</span>").join("") + "<span style=\"--c:#ffffff\">Ears</span>";
     $("speedNote").textContent = "Read in " + Math.round(S.readMs) + " ms: " + r.meshes.length + " skinned mesh" + (r.meshes.length > 1 ? "es" : "") + "; the body has " + r.body.n.toLocaleString("en") + " points.";
@@ -274,7 +286,7 @@
     const z = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
     const png = window.MeshBarberExport.pngFile(a.width, a.height, z); pngCache.set(a, png); return png;
   }
-  function save(bytes, name) { const u = URL.createObjectURL(new Blob([bytes], { type: "model/gltf-binary" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+  function save(bytes, name, type) { const u = URL.createObjectURL(new Blob([bytes], { type: type || "model/gltf-binary" })), a = document.createElement("a"); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
   // the view shows the crowd version in place of the cast hair (the hair is rebuilt from the same recipe)
   function showCrowdView(on) {
     S.showCrowd = !!on; if (!S.hair || !S.figure) return null; const res = S.hair.res;
@@ -284,7 +296,7 @@
   function clearHairMeshesOnly() { stopSwing(); while (hairRoot.children.length) { const g = hairRoot.children[0]; hairRoot.remove(g); g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); } }
   async function exportHair(which) {
     const h = S.hair, f = S.figure; if (!h || !f || !f.report.ok) return null;
-    const EX = window.MeshBarberExport, png = await strandPng(h.res), fig = GlbCore.parse(f.bytes), base = f.name.replace(/\.glb$/i, "");
+    const EX = window.MeshBarberExport, png = await strandPng(h.res), fig = GlbCore.parse(f.bytes), base = f.base;
     let out;
     if (which === "figure") out = EX.figureFile(fig, f.report, h.res, png, wornOff());
     else { const hw = GlbCore.nodeWorlds(fig.json).world[f.report.skel.nodes[f.report.headBone]]; out = EX.hairFile(f.report, h.res, png, hw, which === "crowd"); }
@@ -297,6 +309,33 @@
     S.exported = { which, name, size: out.bytes.length, bones: out.bones, sidecar: side, swing: out.swing, tris: out.tris };
     return S.exported;
   }
+  // the file's name without .glb, and, for a figure that had hair from here, without what that export put on the end of it
+  function baseOf(name, had) { const b = name.replace(/\.glb$/i, ""); return had ? b.replace(/_with_hair/g, "") || "figure" : b; }
+
+  /* ---------- on to the next tool: one zip with the figure, everything that came with it, and pipeline.json, which says what is what ---------- */
+  // what came in the figure's zip beside it, kept as it came: every file, and every part of pipeline.json, known here or
+  // not. Left out: the figure itself and its older copies, which the figure with hair takes the place of
+  function carry(ent, p, path) {
+    const files = {}, copy = n => { try { return PipelineCore.bodyOf(ent[n]) === p.body; } catch (e) { return false; } };
+    for (const n in ent) if (!/\/$/.test(n) && n !== PipelineCore.FILE && n !== path && !(p.body && /\.glb$/i.test(n) && copy(n))) files[n] = ent[n];
+    return { files, manifest: p.manifest, path };
+  }
+  async function nextFiles() {
+    const h = S.hair, f = S.figure; if (!h || !f || !f.report.ok) throw new Error("there is no hair on the figure yet. Pick a style first.");
+    const fig = GlbCore.parse(f.bytes), out = window.MeshBarberExport.figureFile(fig, f.report, h.res, await strandPng(h.res), wornOff()), base = f.base, path = base + "_with_hair.glb", swing = out.swing ? base + "_with_hair.swing.json" : null;
+    const pack = S.pack || { files: {}, manifest: null }, m = pack.manifest, was = (m && m.hair) || {}, add = { [path]: out.bytes }; if (swing) add[swing] = PipelineCore.text(out.swing);
+    // the clothes' own swing settings, which the hair's take the place of inside the figure's file, go beside it
+    const cloth = fig.json.extras && fig.json.extras.swing; if (cloth && swing && !Object.keys(pack.files).some(n => /\.swing\.json$/i.test(n) && n !== was.swing)) add[base + ".swing.json"] = PipelineCore.text(cloth);
+    const fr = f.report.head.frame.x, face = [0, 1, 2].sort((a, b) => Math.abs(fr[b]) - Math.abs(fr[a]))[0], kind = { man: "man", woman: "woman", boy: "child", girl: "child" }[S.who];
+    return PipelineCore.write(pack.files, m, { add, drop: [pack.path, was.swing].filter(Boolean), step: { id: "hair", tool: "MeshBarber", version: "1" }, steps: doneSteps().filter(x => x !== "hair"),
+      figure: { path, info: m && m.figure ? {} : { units: { 1: "metres", 0.01: "centimetres", 0.001: "millimetres" }[f.report.head.units], facing: (fr[face] < 0 ? "-" : "+") + "XYZ"[face], kind } },
+      part: "hair", value: { recipe: h.res.recipe, triangles: h.headTris, bones: out.bones.length, swing } }).files;
+  }
+  async function nextZip() { showLoading("Making the file…"); try { await new Promise(r => setTimeout(r, 20)); return { name: S.figure.base + "_with_hair.zip", bytes: fflate.zipSync(await nextFiles(), { level: 1 }) }; } finally { hideLoading(); } }
+  const saveZip = (b, n) => save(b, n, "application/zip");
+  Suite.mountSend({ make: nextZip, say: toast, save: saveZip });
+  $("exportNext").addEventListener("click", async () => { closeMenu(); try { const z = await nextZip(); saveZip(z.bytes, z.name); toast("Saved " + z.name + ". Drop it on MeshGrip or MeshPoses.", 4000); } catch (e) { toast("The file could not be made: " + ((e && e.message) || e), 7000); } });
+
   /* ---------- swing: the approved hair movement on the hair's own bones (hair/spring.js) ---------- */
   const ANIMATED = ["spine_01", "spine_02", "spine_03", "spine_04", "neck_01", "head"];
   function stopSwing() {
@@ -351,7 +390,7 @@
     requestAnimationFrame(tick); return run;
   }
   function showHairInfo() {
-    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportInfo").textContent = ""; $("swingCard").hidden = !h; showOwn();
+    const h = S.hair, el = $("hairInfo"); $("exportCard").hidden = !h; $("exportNext").disabled = !h; Suite.canSend(!!h); $("exportInfo").textContent = ""; $("swingCard").hidden = !h; showOwn();
     el.textContent = h ? "Made in " + (h.ms / 1000).toFixed(1) + " s on this head: " + h.headTris.toLocaleString("en") + " triangles (the budget is 12,000)." + (h.log.length ? " Fitted to this head: " + h.log.map(plainFit).join("; ") + "." : "") : "Pick a style to grow it on this head.";
   }
   async function pickStyle(id) { if (id && !(S.who && MK.fits(MK.styleById(id), S.who))) return null; if (id !== S.style) S.own = lookOnly(); S.style = id; showStyles(); await makeHair(id); showOwn(); remember(); return S.hair; }
@@ -422,7 +461,7 @@
     let f; try { f = MK.readStyleFile(JSON.parse(await file.text())); } catch (e) { toast((e && e.message) || "This is not a MeshBarber style file.", 6000); return null; }
     // who the figure is comes from the file only when nobody has said yet; a file for someone else is refused
     if (S.who && S.who !== f.who) { toast("This style file is for a " + f.who + "; this figure is a " + S.who + ".", 6000); return null; }
-    S.who = f.who; S.beard = MK.beardAllowed(f.who) ? f.beard : ""; S.own = f.own; S.style = f.style; showStyles(); await makeHair(f.style); showOwn(); remember(); return S.hair;
+    takeUp(f); showStyles(); await makeHair(f.style); showOwn(); remember(); return S.hair;
   }
   $("ownLength").addEventListener("change", e => setOwn({ length: +e.target.value }));
   $("ownLength").addEventListener("input", e => { const L = +e.target.value; $("ownLengthVal").textContent = L ? (L > 0 ? "+" : "") + L + " cm" : "as the style"; });
@@ -434,7 +473,7 @@
   $("ownOpen").addEventListener("click", () => $("ownFile").click());
   $("ownFile").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) openStyleFile(f); });
 
-  /* ---------- kept in this browser: the figure, the hairline step and the style ---------- */
+  /* ---------- kept in this browser: the figure, what came with it, the hairline step and the style ---------- */
   function idb() { return new Promise((res, rej) => { const q = indexedDB.open("meshbarber", 1); q.onupgradeneeded = () => q.result.createObjectStore("work"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
   let rememberTimer = 0;
   function remember() {
@@ -442,17 +481,27 @@
     rememberTimer = setTimeout(async () => {
       try {
         const db = await idb(), t = db.transaction("work", "readwrite");
-        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, own: S.own, looks: true, at: Date.now() }, "last");
-        await new Promise(r => { t.oncomplete = r; t.onerror = r; }); S.savedAt = Date.now();
+        t.objectStore("work").put({ figure: S.figure ? { name: S.figure.name, bytes: S.figure.bytes, base: S.figure.base } : null, step: S.step, style: S.style, beard: S.beard, who: S.who, own: S.own, looks: true, at: Date.now() }, "last");
+        const pack = S.pack; if (!S.packSaved) t.objectStore("work").put(pack, "pack"); // (written only when another figure is open)
+        await new Promise((r, no) => { t.oncomplete = r; t.onerror = t.onabort = no; }); if (S.pack === pack) S.packSaved = true; S.savedAt = Date.now();
       } catch (e) { /* a private window: nothing is kept, and nothing breaks */ }
     }, 400);
   }
-  async function recall() { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get("last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
+  async function recall(key) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction("work").objectStore("work").get(key || "last"); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } }
   async function resume() {
     const w = await recall(); if (!w || !w.figure) { toast("Nothing was kept in this browser.", 2500); return; }
     if (w.step) S.step = w.step; S.style = w.style || ""; S.beard = w.beard || ""; S.own = MK.cleanOwn(w.own); if (!w.looks) S.own.look = MK.LOOK; // (kept from before there were two ways of making hair)
-    await openFigure(new File([w.figure.bytes], w.figure.name), w.who);
+    await openFigure(new File([w.figure.bytes], w.figure.name), w.who, await recall("pack"), w.figure);
   }
+  // everything this browser keeps for MeshBarber, and what was sent from tool to tool, thrown away
+  async function clearAll() {
+    clearTimeout(rememberTimer); clearFigure(); S.who = S.style = S.beard = ""; S.own = { look: MK.LOOK }; S.step = "full"; S.wornPick = {}; Suite.setDone([]); showCarried(); showWorn(); showStyles(); showHairInfo();
+    $("verdict").className = "sub"; $("verdict").textContent = "Open a figure to begin."; for (const id of ["stepCard", "markKey"]) $(id).hidden = true; for (const id of ["modelInfo", "speedNote"]) $(id).textContent = "";
+    $("empty").hidden = false; $("app").classList.add("nomodel"); $("resume").hidden = true; kick(600);
+    try { const db = await idb(), t = db.transaction("work", "readwrite"); t.objectStore("work").clear(); await new Promise(r => { t.oncomplete = r; t.onerror = r; }); } catch (e) { /* nothing was kept */ }
+    await Suite.forget(); toast("Cleared.", 2000);
+  }
+  $("forget").addEventListener("click", () => { closeMenu(); clearAll(); });
   $("resume").addEventListener("click", resume);
   $("swingPlay").addEventListener("click", () => playSwing()); $("exportFigure").addEventListener("click", () => exportHair("figure")); $("exportCrowd").addEventListener("click", () => exportHair("crowd"));
   $("showCrowd").addEventListener("change", e => showCrowdView(e.target.checked)); $("exportHair").addEventListener("click", () => exportHair("hair"));
@@ -539,10 +588,22 @@
   async function openFiles(files) {
     let done = null;
     for (const f of files.slice(0, 1)) {
-      if (!/\.glb$/i.test(f.name)) { toast(/\.fbx$/i.test(f.name) ? "MeshBarber opens .glb files. Open the .fbx in Blender (File, Import), then export it as .glb with its bones." : "MeshBarber opens a figure with bones: a .glb from MeshTailor (Export dressed.glb) or a Mixamo character saved as .glb.", 6000); continue; }
+      if (/\.zip$/i.test(f.name)) { try { done = await openZip(f); } catch (e) { hideLoading(); toast((e && e.message) || "That zip could not be opened.", 6000); } continue; }
+      if (!/\.glb$/i.test(f.name)) { toast(/\.fbx$/i.test(f.name) ? "MeshBarber opens .glb files. Open the .fbx in Blender (File, Import), then export it as .glb with its bones." : "MeshBarber opens a figure with bones: a .glb from MeshTailor (Export dressed.glb), a zip sent on from another tool, or a Mixamo character saved as .glb.", 6000); continue; }
       try { done = await openFigure(f); } catch (e) { hideLoading(); toast((e && e.message) || "That file could not be opened.", 5000); }
     }
     return done;
+  }
+  // a zip from another tool: its pipeline.json says which file is the figure; the rest is kept and goes on with it. In a zip
+  // without one the figure is the biggest model hair can go on
+  async function openZip(file) {
+    showLoading("Opening " + file.name + "…"); await new Promise(r => setTimeout(r, 20));
+    let ent; try { ent = fflate.unzipSync(new Uint8Array(await file.arrayBuffer())); } catch (e) { throw new Error("This zip can't be opened. Save it again from the tool that made it."); }
+    const p = PipelineCore.read(ent); if (!p.ok) throw new Error(p.say); let path = p.figure;
+    if (p.manifest && !path) throw new Error("This zip holds cut pieces and no figure yet. Open it in MeshTailor, dress the figure, and send it on from there.");
+    if (!path) { const all = Object.keys(ent).filter(n => /\.glb$/i.test(n)).sort((a, b) => ent[b].length - ent[a].length); if (!all.length) throw new Error("There is no .glb figure in this zip."); path = all.find(n => HeadCore.readFigure(ent[n], rules()).ok) || all[0]; }
+    const kind = p.manifest && p.manifest.figure && p.manifest.figure.kind, r = await openFigure(new File([ent[path]], path.split("/").pop()), kind, carry(ent, p, path)); // (kind: who wears it, as it was said in MeshTailor)
+    if (r.ok && p.say.length) toast(p.say.join(" "), 8000); return r;
   }
   $("openModel").addEventListener("click", () => $("modelInput").click());
   $("emptyOpen").addEventListener("click", () => $("modelInput").click());
@@ -607,7 +668,8 @@
 
   /* ---------- start ---------- */
   resize(); placeCamera(); applyTheme(); requestAnimationFrame(frame);
-  window.__meshbarberApi = { openFigure, setWorn, wornOff, loadTestModel, setStep, pickStyle, pickBeard, exportHair, showCrowdView, playSwing, setOwn, pickLook, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
+  Suite.receive(f => openFiles([f])); // what another tool sent here (Send to)
+  window.__meshbarberApi = { openFigure, openFiles: l => openFiles(l), nextFiles, clearAll, setWorn, wornOff, loadTestModel, setStep, pickStyle, pickBeard, exportHair, showCrowdView, playSwing, setOwn, pickLook, rollArea, saveStyleFile, openStyleFile: (text, name) => openStyleFile(new File([text], name || "style.json")), own: () => MK.cleanOwn(S.own), holdSwing: t => { if (S.swingRun) S.swingRun.hold = t; },
     hairBox: () => { hairRoot.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(hairRoot); return b.isEmpty() ? null : { min: b.min.toArray(), max: b.max.toArray() }; }, pinNotes: () => pinNotes, camera, legend: LEGEND, rotateBy, orbit: () => S.orbit, resume, recall, setView,
     screenOf: v => { const p = v.clone().project(camera), r = canvas.getBoundingClientRect(); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; } };
 })();

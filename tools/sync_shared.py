@@ -1,18 +1,28 @@
-"""Copies the files MeshBarber shares with its sister tools from their home repos, then writes test/shared_pins.txt (a
-SHA-256 for each). A shared file is changed only in its home repo, synced here, and re-pinned in all three tools in the
-same piece of work (AGENTS.md).   python3 -I tools/sync_shared.py <folder holding MeshTailor and Meshshears clones>"""
+"""The files the tools share. test/suite_pins.txt in MeshTailor is the one master list: every shared file, its home repo and
+its SHA-256. Each other tool's test/shared_pins.txt is the lines of it that the tool uses.
+A shared file is changed only in its home repo; then, in the same piece of work, this is run in MeshTailor first and in every
+other tool after it:   python3 -I tools/sync_shared.py <folder holding the tools' clones side by side>
+It copies each file from its home and writes the pins again. To share one more file, add a line "-  file  home" to the
+master list, and to shared_pins.txt of each tool that uses it. This script is itself on the list."""
 import hashlib, os, shutil, sys
-SHARED = {  # file: home repo
-    "style.css": "MeshTailor", "pin_notes.js": "MeshTailor", "coi-serviceworker.js": "MeshTailor", "skeleton_rules.json": "MeshTailor", "SKELETON.md": "MeshTailor",
-    "vendor/three.min.js": "MeshTailor", "vendor/GLTFLoader.js": "MeshTailor", "labels.js": "MeshTailor", "spring_core.js": "MeshTailor", "suite.js": "MeshTailor", "suite.css": "MeshTailor", "test/bar_page_checks.js": "MeshTailor", "handoff_core.js": "MeshTailor",
-}
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-src = sys.argv[1] if len(sys.argv) > 1 else None
-lines = []
-for f, home in SHARED.items():
-    if src:
-        cands = [os.path.join(src, d, f) for d in os.listdir(src) if d.lower() == home.lower()]
-        if cands and os.path.exists(cands[0]): shutil.copyfile(cands[0], os.path.join(here, f))
-    lines.append("%s  %s  %s" % (hashlib.sha256(open(os.path.join(here, f), "rb").read()).hexdigest(), f, home))
-open(os.path.join(here, "test", "shared_pins.txt"), "w").write("# sha256  file  home repo (tools/sync_shared.py writes this)\n" + "\n".join(lines) + "\n")
-print(len(lines), "shared files pinned")
+side = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.dirname(here)
+repos = {d.lower(): os.path.join(side, d) for d in os.listdir(side) if os.path.isdir(os.path.join(side, d))}
+def rows(p): return [l.split() for l in open(p) if l.strip() and not l.startswith("#")]
+def sha(p): return hashlib.sha256(open(p, "rb").read()).hexdigest()
+is_home = os.path.exists(os.path.join(here, "test", "suite_pins.txt"))
+if not is_home and "meshtailor" not in repos: sys.exit("MeshTailor is not in " + side + ": the master list is there.")
+master = os.path.join(here if is_home else repos["meshtailor"], "test", "suite_pins.txt")
+homes = {f: home for _, f, home in rows(master)}
+mine = master if is_home else os.path.join(here, "test", "shared_pins.txt")
+out = []
+for _, f, *_ in rows(mine):
+    if f not in homes: sys.exit(f + " is not on the master list (" + master + ").")
+    home = homes[f]; src = os.path.join(repos.get(home.lower(), ""), f); dst = os.path.join(here, f)
+    if os.path.exists(src) and os.path.abspath(src) != dst:
+        if not is_home or os.path.exists(dst): shutil.copyfile(src, dst)
+    elif not os.path.exists(src): print("its home is not here, kept as it is:", f, "(" + home + ")")
+    out.append("%s  %s  %s" % (sha(src if os.path.exists(src) else dst), f, home))
+head = "# sha256  file  home repo: the master list of the files the tools share (tools/sync_shared.py writes this)\n" if is_home else "# sha256  file  home repo: this tool's lines of MeshTailor's test/suite_pins.txt (tools/sync_shared.py writes this)\n"
+open(mine, "w").write(head + "\n".join(out) + "\n")
+print(len(out), "shared files pinned")

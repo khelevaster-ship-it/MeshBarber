@@ -38,6 +38,8 @@ skeleton (what MeshTailor makes); other skeletons come after v1, as in MeshGrip.
 | 7c. Falling hair (done 21 Dec, the owner's ask for better hair) | Every lock grown along the head and dropped by its own weight, over the hair under it, for all 13 styles and 3 beards, on the same bones, budgets, export, swing and crowd version. Done as `hair/flow.js` + `hair/hair_shade.js`; the page starts with it, and the first version stays as a choice; `test/flow_checks.js`, `flow_own_checks.js`, `flow_sweep_checks.js`, `flow_export_checks.js`, `flow_swing_checks.js` | Every style beside the first version (sheet `meshbarber_new_look`: approved, all of them, 21 Dec) |
 | 8. Release (live since 21 Dec 2026, on the owner's word) | The failure sweep, README and pictures, links with the other three tools; the page goes live on your word | The page |
 
+Passing a figure between the tools (Send to, the `pipeline.json` zip, hair taken off again): built 22 Dec 2026, README "What it does".
+
 After v1 (Mixamo built 21 Dec 2026, README "What it does"), in order: Mixamo, AccuRIG and VRM skeletons (as MeshGrip); headwear (bands, cords, head cloths) from the hair
 plan's stage 5; hair labels ("Hair", "Beard") in the shared label list, so a cut Meshy hair piece can be swapped for
 generated hair.

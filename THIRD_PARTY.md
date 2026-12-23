@@ -3,6 +3,7 @@
 | What | Where | Licence |
 |---|---|---|
 | three.js r128 and its glTF loader | `vendor/` | MIT (`three_LICENSE.txt`) |
+| fflate | `vendor/fflate.min.js` | MIT (Arjun Barrett) |
 | coi-serviceworker | `coi-serviceworker.js` | MIT (`coi-serviceworker_LICENSE.txt`) |
 | MakeHuman body shapes and the game skeleton's weights (via MeshTailor) | `test/data`, `test_model/` | CC0 |
 | The head's named points and scalp regions, drawn by us on MakeHuman's body | `head/head_landmarks.json` | Ours (MIT); the body points they name are MakeHuman's (CC0) |

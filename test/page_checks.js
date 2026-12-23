@@ -57,7 +57,7 @@ const EDITS = {
 // the page in a temporary folder, with the break's edit made there (the real files are never touched)
 function copyPage() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "meshbarber-"));
-  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js", "handoff_core.js", "suite.js", "suite.css"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
+  for (const f of ["index.html", "app.js", "style.css", "glb_core.js", "head_core.js", "skeleton_names.js", "pin_notes.js", "coi-serviceworker.js", "spring_core.js", "handoff_core.js", "pipeline_core.js", "suite.js", "suite.css"]) fs.copyFileSync(path.join(DIR, f), path.join(tmp, f));
   for (const d of ["vendor", "test_model", "head", "hair"]) { fs.mkdirSync(path.join(tmp, d)); for (const f of fs.readdirSync(path.join(DIR, d))) fs.copyFileSync(path.join(DIR, d, f), path.join(tmp, d, f)); }
   if (B && EDITS[B]) { const [f, a, b] = EDITS[B], p = path.join(tmp, f), s = fs.readFileSync(p, "utf8"); if (!s.includes(a)) throw new Error("break " + B + " found nothing to change"); fs.writeFileSync(p, s.replace(a, b)); }
   return tmp;

@@ -1,11 +1,11 @@
 // GLB core: reads a .glb's own bytes. three.js r128 keeps only the first four bone weights of a point and rescales them
-// to add up to 1 when it opens a file (MeshGrip docs/findings.md, 2), so MeshBarber reads the skin from the file itself: all eight
+// to add up to 1 when it opens a file (docs/findings.md, 2), so MeshGrip reads the skin from the file itself: all eight
 // weights (JOINTS_0/WEIGHTS_0 and JOINTS_1/WEIGHTS_1), the joints, the bind matrices and the node tree, untouched.
-// MeshBarber only reads in stage 1; writing the hair in (stage 5) will copy every existing byte through.
+// Stage 1 only reads; writing additions (stage 2) will copy every existing byte through.
 // Plain JavaScript, no libraries: the same file runs in the page and in the checks (node).
 (function glbCoreSource(root) {
   "use strict";
-  const BRK = (typeof process !== "undefined" && process.env && process.env.MESHBARBER_BREAK) || (root && root.MESHBARBER_BREAK) || "";
+  const BRK = (typeof process !== "undefined" && process.env && process.env.MESHGRIP_BREAK) || (root && root.MESHGRIP_BREAK) || "";
   const COMP = { 5120: [Int8Array, 1], 5121: [Uint8Array, 1], 5122: [Int16Array, 2], 5123: [Uint16Array, 2], 5125: [Uint32Array, 4], 5126: [Float32Array, 4] };
   const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
   const NORM = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
@@ -162,7 +162,7 @@
     const roots = (pj.scenes && pj.scenes[pj.scene || 0] ? pj.scenes[pj.scene || 0].nodes : (pj.nodes || []).map((_, i) => i)).map(i => i + map.nodes);
     // the prop's own node, on the hand: its place is the seat
     json.nodes.push({ name: opt.name || "grip_prop", matrix: Array.from(opt.matrix), children: roots });
-    const gripNode = json.nodes.length - 1;
+    const gripNode = json.nodes.length - 1; addPoints(json, opt.points).forEach(i => json.nodes[gripNode].children.push(i));
     if (BR === "propmerge") { const bodyMesh = json.nodes.find(n => n.mesh !== undefined && n.skin !== undefined); const pm = json.meshes[json.nodes[roots[0]].mesh]; if (bodyMesh && pm) json.meshes[bodyMesh.mesh].primitives.push(...pm.primitives); }
     if (BR === "proproot") { const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat([gripNode]); }
     else { const p = json.nodes[opt.parent]; p.children = (p.children || []).concat([gripNode]); }
@@ -219,11 +219,14 @@
 
   // seated(prop, matrix, name): the prop's own file with one new top node over its scene, placed by `matrix`, so the
   // file's origin is the grip point (for a socket in a game engine). The prop's data is copied as it is.
-  function seated(g, matrix, name) {
+  // points: [{ name, matrix }] empty nodes beside the prop, placed from the grip point (a second hand's place, grip_off)
+  function addPoints(json, points) { return BRK === "nogripoff" ? [] : (points || []).map(p => json.nodes.push({ name: p.name, matrix: Array.from(p.matrix) }) - 1); }
+  function seated(g, matrix, name, points) {
     const json = JSON.parse(JSON.stringify(g.json)), sc = json.scenes && json.scenes[json.scene || 0];
     const roots = sc ? sc.nodes.slice() : (json.nodes || []).map((_, i) => i);
     (json.nodes = json.nodes || []).push({ name: name || "prop", matrix: Array.from(matrix), children: roots });
-    if (sc) sc.nodes = [json.nodes.length - 1]; else { json.scenes = [{ nodes: [json.nodes.length - 1] }]; json.scene = 0; }
+    const top = json.nodes.length - 1, tops = [top].concat(addPoints(json, points));
+    if (sc) sc.nodes = tops; else { json.scenes = [{ nodes: tops }]; json.scene = 0; }
     return build(json, g.bin || new Uint8Array(0));
   }
 

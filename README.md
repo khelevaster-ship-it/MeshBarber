@@ -87,6 +87,16 @@ our game, dressed in MeshTailor. A **Mixamo character** works too, saved as a .g
   that hangs past it keeps its length). **Crowd version** in the Export card saves it (with its swing hand-off); **Show the crowd
   version** shows it on the figure.
 
+- **Send to** hands the figure with its hair to the next tool's page, in a tab of its own, with nothing uploaded; opened
+  from disk it saves the zip to drop there (**Export for the next tool** in the File menu saves the same zip). MeshBarber
+  opens such a zip too, dropped or sent: its `pipeline.json` says which file is the figure, who wears it and which steps
+  it has been through, and everything else in it, parts and files MeshBarber does not know included, goes on as it came.
+  A zip without a `pipeline.json` opens the biggest model hair can go on. The hair's own part of `pipeline.json` holds how it
+  was made (a style file), its triangles, bones and swing settings.
+- **Hair comes off again**: a figure that comes back with MeshBarber's hair on it, on its own or in a zip, gets that hair
+  taken off first, down to the file it was before with whatever another tool has added since, and the same hair is grown
+  again so it can be changed. The file says how in its extras; older files are known by the hair's names.
+
 - **Your own style**: change any style's length (10 cm shorter to 15 cm longer), volume (70 to 140%) and colour
   (eight natural shades or any colour), part it (down the middle, or on the wearer's left or right: the top's hair
   combs away from a clean line running back from the forehead, and the soft V at the hairline moves to it), and draw new locks in one area (fringe, crown, either side, back, nape) while
@@ -116,6 +126,8 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 | The swing (stage 6): the approved C++ core's own numbers (`tools/make_spring_ref.sh`, gcc and clang agree), the approved settings per chain, the made shape kept at rest, the hair swings, never deep in the body, settles, the same at 30 or 144 frames a second, the same at home, the antipode and near a pole, the same every time | `node test/swing_checks.js` | 11 pass; 6 breaks each fail |
 | Mixamo characters: a test character made by code (its own hair and hat on or off, metres or centimetres, off the middle, facing back, lying down): the head found where it truly is, what is worn told from skin, glasses and teeth, the hair clear of the real skin, the swing on Mixamo's bones, the export (a hollow head closed, any resting size or angle), and the refusals | `node test/mixamo_checks.js` | 20 pass; 18 breaks each fail |
 | Mixamo characters on the page: what is worn listed, ticked and left out of the export, the swing drawn on the head, an .fbx answered with what to do | `node test/mixamo_page_checks.js` (Playwright) | 10 pass; 7 breaks each fail |
+| A figure on its way through the tools: a zip opened, everything in it kept and sent on, also after Continue, the figure that comes back, Send to and what is sent here, Clear | `node test/pipeline_page_checks.js` (Playwright) | 21 pass; 20 breaks each fail |
+| The hair taken off again: the file as it was, byte for byte, with a prop and a grip added since, older files | `node test/hair_off_checks.js` | 10 pass; 5 breaks each fail |
 | The suite's five-step bar at the top | `node test/bar_page_checks.js` (Playwright) | 15 pass; 7 breaks each fail |
 | The files shared with MeshTailor, byte for byte | `node test/shared_checks.js` | 1 pass; 1 break fails |
 | The hair maker's random numbers: the same seed gives the same numbers as the offline maker, draw for draw | `node test/rng_checks.js` | 12 pass; 3 breaks each fail |
@@ -141,7 +153,8 @@ built on (within a thousandth of a millimetre), so the offline maker's numbers c
 | `head_core.js` | Reading the figure and finding the head (runs in the page and in the checks) |
 | `head/head_landmarks.json` | The head's named points and scalp regions on MakeHuman's 13,380 points (`head/landmarks.js` is made from it) |
 | `head/any_head.js` | Finding the head on any body: the skin, what is worn, the pattern head laid over it (`head/head_template.js`, made by `tools/make_head_template.js`) |
-| `glb_core.js` | Reading a .glb from its own bytes |
+| `glb_core.js` | Reading a .glb from its own bytes (shared; its home is MeshGrip) |
+| `pipeline_core.js` | The zip that carries a figure from tool to tool (shared; its home is MeshPoses) |
 | `hair/` | The hair maker: `maker.js` is its doorway; `rng.js` numpy's random numbers; `head.js` the head; `paths.js` where the hair goes; `flow.js` falling hair, head and beard (`hair_shade.js` its light); `cards.js` the first version's pieces and fitting; `beard.js` its beard; `glb_out.js` the hair as a .glb and its fingerprint; `styles.js` and `body_data.js` its data (made by `tools/make_hair_data.py`) |
 | `style.css`, `suite.css`, `suite.js`, `pin_notes.js`, `SKELETON.md`, `skeleton_rules.json`, `labels.js` | Shared with MeshTailor, MeshShears and MeshGrip, byte for byte |
 | `docs/plan.md` | The plan, stage by stage |

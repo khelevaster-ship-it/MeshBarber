@@ -2,7 +2,8 @@
 //   figureFile: the figure's .glb with the hair added. Nothing already in the file is rewritten: its accessors, buffer
 //     views, pictures, materials, meshes, skins, bones and their matrices keep their indices and bytes; the hair's data
 //     is appended after them. The only edits to the file's description: the head bone's children (the first bone of
-//     each hair chain), the scene's top nodes (the hair's meshes), the buffer's length and the file's extras.
+//     each hair chain), the scene's top nodes (the hair's meshes), the buffer's length and the file's extras, which also
+//     say how to take the hair off again (hairOff).
 //   hairFile: the hair alone, on a bone named "head" placed where the figure's head bone is, with the same hair bones:
 //     for an engine that adds hair to a figure by bone name (a socket or a leader pose).
 // The hair is skinned: each part a mesh with JOINTS_0 / WEIGHTS_0 on a skin of its own, whose joints are the
@@ -235,9 +236,61 @@
     const nodes = addHair(json, A, sk, res.colour, png, joints, ibm, res.flow);
     const sc = json.scenes[json.scene || 0]; sc.nodes = sc.nodes.concat(nodes);
     const swing = swingOf(report, res, sk);
-    json.extras = Object.assign({}, json.extras || {}, { meshbarber: extrasOf(res, sk) }, swing ? { swing } : {});
+    const bin = A.finish(); // (its length is written in json too)
+    json.extras = Object.assign({}, json.extras || {}, { meshbarber: Object.assign(extrasOf(res, sk), { recipe: res.recipe, undo: undoOf(fig, json, bin.length) }) }, swing ? { swing } : {});
     if (BRK === "bodytouch") json.accessors[0].count = Math.max(1, json.accessors[0].count - 1); // break: an old accessor rewritten
-    return { bytes: G.build(json, A.finish()), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length, swing, slots: !!slots };
+    return { bytes: G.build(json, bin), bones: sk.rig.bones.map(b => b.name), chains: sk.rig.chains.map(c => c.name), parts: sk.parts.length, swing, slots: !!slots };
+  }
+
+  // ---------- and off again: a figure that comes back with MeshBarber's hair on it ----------
+  // What figureFile writes in the file about its own work (extras.meshbarber.undo): where its entries lie in each list and
+  // in the data (all in one stretch, since it only ever adds at the end), and the few older entries it changed, as they were.
+  const LISTS = ["accessors", "bufferViews", "images", "samplers", "textures", "materials", "meshes", "skins", "nodes"];
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function undoOf(fig, json, end) {
+    const old = fig.json, n = (j, k) => (j[k] || []).length, size = fig.bin ? fig.bin.length : 0, u = { lists: {}, data: [size + ((4 - (size % 4)) % 4), end], nodes: {}, meshes: {}, binds: {}, swing: (old.extras && old.extras.swing) || null, plain: !old.extras };
+    for (const k of LISTS) u.lists[k] = [n(old, k), n(json, k)];
+    u.names = json.nodes.slice(n(old, "nodes")).map(x => x.name);
+    old.nodes.forEach((a, i) => { const was = {}; for (const f of ["matrix", "translation", "rotation", "scale", "mesh", "skin", "weights"]) if (!same(a[f], json.nodes[i][f])) was[f] = a[f] === undefined ? null : a[f]; if (Object.keys(was).length) u.nodes[i] = was; });
+    (old.meshes || []).forEach((m, i) => { if (!same(m.primitives, json.meshes[i].primitives)) u.meshes[i] = m.primitives; });
+    (old.skins || []).forEach((s, i) => { if (s.inverseBindMatrices !== json.skins[i].inverseBindMatrices) u.binds[i] = s.inverseBindMatrices; });
+    return u;
+  }
+  // The figure as it was before MeshBarber gave it hair, with whatever another tool has added since (a grip, a pose, a
+  // prop): { bytes, recipe: the style file of the hair it had, or null }; null for a figure without MeshBarber's hair.
+  function hairOff(bytes) {
+    let g; try { g = G.parse(bytes); } catch (e) { return null; } // (what is wrong with the file is said when it is read)
+    const mb = (g.json.extras || {}).meshbarber || null, u = mb && mb.undo, json = JSON.parse(JSON.stringify(g.json)), list = k => json[k] || []; if (BRK === "hairstays") return null;
+    if (!u || !same(list("nodes").slice(...u.lists.nodes).map(x => x.name), u.names)) return offByName(g, mb);
+    if (BRK !== "slotsaway") for (const i in u.nodes) for (const f in u.nodes[i]) if (u.nodes[i][f] === null) delete json.nodes[i][f]; else json.nodes[i][f] = u.nodes[i][f];
+    for (const i in u.meshes) json.meshes[i].primitives = u.meshes[i];
+    for (const i in u.binds) json.skins[i].inverseBindMatrices = u.binds[i];
+    // the hair's own entries go, and what points past them moves up
+    const to = k => { const [a, b] = u.lists[k]; return i => (i < a ? i : i < b ? undefined : i - (BRK === "offshift" ? 0 : b - a)); };
+    const move = (o, f, k) => { if (!o || o[f] === undefined) return; const i = to(k)(o[f]); if (i === undefined) delete o[f]; else o[f] = i; }, all = (o, f, k) => { if (!o || !o[f]) return; o[f] = o[f].map(to(k)).filter(i => i !== undefined); if (!o[f].length) delete o[f]; };
+    for (const k of LISTS) if (json[k]) { json[k].splice(u.lists[k][0], u.lists[k][1] - u.lists[k][0]); if (!json[k].length) delete json[k]; }
+    for (const a of list("accessors")) { move(a, "bufferView", "bufferViews"); if (a.sparse) { move(a.sparse.indices, "bufferView", "bufferViews"); move(a.sparse.values, "bufferView", "bufferViews"); } }
+    for (const m of list("images")) move(m, "bufferView", "bufferViews");
+    for (const t of list("textures")) { move(t, "source", "images"); move(t, "sampler", "samplers"); for (const e of Object.values(t.extensions || {})) move(e, "source", "images"); }
+    const retex = o => { if (o && typeof o === "object") for (const k in o) if (/Texture$/.test(k)) move(o[k], "index", "textures"); else retex(o[k]); }; list("materials").forEach(retex);
+    for (const m of list("meshes")) for (const p of m.primitives) { for (const o of [p.attributes].concat(p.targets || [])) for (const f of Object.keys(o)) move(o, f, "accessors"); move(p, "indices", "accessors"); move(p, "material", "materials"); }
+    for (const s of list("skins")) { move(s, "inverseBindMatrices", "accessors"); move(s, "skeleton", "nodes"); all(s, "joints", "nodes"); }
+    for (const x of list("nodes")) { move(x, "mesh", "meshes"); move(x, "skin", "skins"); all(x, "children", "nodes"); }
+    for (const s of list("scenes")) all(s, "nodes", "nodes");
+    for (const a of list("animations")) { for (const s of a.samplers) { move(s, "input", "accessors"); move(s, "output", "accessors"); } for (const c of a.channels) move(c.target, "node", "nodes"); }
+    const [from, end] = u.data, cut = end - from, bin = new Uint8Array(g.bin.length - cut); bin.set(g.bin.subarray(0, from)); bin.set(g.bin.subarray(end), from);
+    for (const v of list("bufferViews")) if ((v.byteOffset || 0) >= end) v.byteOffset -= cut; json.buffers = [{ byteLength: bin.length }];
+    delete json.extras.meshbarber; if (u.swing && BRK !== "skirtswing") json.extras.swing = u.swing; else delete json.extras.swing; if (u.plain && !Object.keys(json.extras).length) delete json.extras;
+    return { bytes: G.build(json, bin), recipe: mb.recipe || null };
+  }
+  // the same where the file does not say (hair from before it did, or a file another program wrote again): the meshes known
+  // by their names are left out, and a set of hair bones the body does not list as its own
+  function offByName(g, mb) {
+    const json = JSON.parse(JSON.stringify(g.json)), ours = (json.nodes || []).filter(n => n.mesh !== undefined && n.skin !== undefined && /^hair_(solid|cards)_/.test(n.name || "")); if (!ours.length || BRK === "oldhair") return null;
+    for (const n of ours) { delete n.mesh; delete n.skin; }
+    const root = json.nodes.findIndex(n => n.name === "hair_root"), held = root >= 0 && json.nodes.some(n => n.skin !== undefined && json.skins[n.skin].joints.includes(root)); if (root >= 0 && !held) for (const n of json.nodes) if ((n.children || []).includes(root)) { n.children = n.children.filter(c => c !== root); if (!n.children.length) delete n.children; }
+    if (json.extras) { if (mb && mb.chains && mb.chains.length) delete json.extras.swing; delete json.extras.meshbarber; }
+    return { bytes: G.build(json, g.bin), recipe: (mb && mb.recipe) || null };
   }
 
   // the hair alone, on a "head" bone where the figure's is (headWorld: its world matrix; from the figure's file)
@@ -264,7 +317,7 @@
       chains: sk.rig.chains.map(c => ({ name: c.name, bones: c.bones.map(b => b.name), pieces: c.members.length })) };
   }
 
-  const api = { offOf, closes, bareFile, figureFile, hairFile, skinned, pngScanlines, pngFile, crc };
+  const api = { offOf, closes, bareFile, figureFile, hairOff, hairFile, skinned, pngScanlines, pngFile, crc };
   if (NODE) module.exports = api;
   if (root) root.MeshBarberExport = api;
 })(typeof window !== "undefined" ? window : null);

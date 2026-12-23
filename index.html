@@ -33,7 +33,7 @@
   <header id="bar">
     <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20c0-6 1-9 3-11M10 21c0-5 .5-8 2-10M14 21c0-5-.5-8-2-10M18 20c0-6-1-9-3-11M5 12a7 7 0 0 1 14 0"/></svg><span>MeshBarber</span></div>
     <div class="figpick">
-      <button id="openModel" class="ghost" title="Open a dressed figure (.glb from MeshTailor), or drop it on the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Open a figure</span></button>
+      <button id="openModel" class="ghost" title="Open a dressed figure (.glb from MeshTailor, or a .zip from any of the tools), or drop it on the view"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg><span>Open a figure</span></button>
       <span id="modelInfo" class="sub"></span>
     </div>
     <div class="barright">
@@ -42,12 +42,14 @@
         <button id="fileMenuBtn" class="ghost" aria-haspopup="true" aria-expanded="false">File<svg viewBox="0 0 24 24" aria-hidden="true" class="caret"><path d="M6 9l6 6 6-6"/></svg></button>
         <div id="fileMenu" class="menu" role="menu" hidden>
           <button id="loadTestModel" role="menuitem" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
+          <button id="exportNext" role="menuitem" disabled title="The figure with its hair, and what came with it from the other tools, in one zip that MeshGrip and MeshPoses open">Export for the next tool (.zip)…</button>
           <hr>
           <button id="showGuide" role="menuitem">How it works</button>
+          <button id="forget" role="menuitem">Clear everything from this browser</button>
         </div>
       </div>
     </div>
-    <input id="modelInput" type="file" multiple accept=".glb" hidden>
+    <input id="modelInput" type="file" multiple accept=".glb,.zip" hidden>
   </header>
   <div id="stage">
     <canvas id="view" tabindex="0" aria-label="The figure's head. Right drag to turn, wheel to zoom."></canvas>
@@ -58,7 +60,7 @@
       <div class="emptycard">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
         <h1>Drop a dressed figure here</h1>
-        <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>: a MakeHuman body on the game skeleton. Or a <b>Mixamo character</b> saved as .glb.</p>
+        <p>A <b>dressed.glb</b> from <a href="https://khelevaster-ship-it.github.io/MeshTailor/" target="_blank" rel="noopener">MeshTailor</a>: a MakeHuman body on the game skeleton. Or the <b>.zip</b> another tool sent on, or a <b>Mixamo character</b> saved as .glb.</p>
         <button id="emptyOpen" class="primary">Choose a file</button>
         <button id="emptyTest" title="Tobb, a Meshy model from our game, dressed in MeshTailor">Load the test model</button>
         <button id="resume" hidden>Continue where you left off</button>
@@ -74,7 +76,7 @@
         <li><b>The scalp lights up</b> for the hairline you pick: Full, High, Receded or Horseshoe (thinning on top). Hair grows only inside it.</li>
         <li>If hair cannot go on the figure, the card says why and how to fix it.</li>
         <li><b>Say who it is and pick a style</b>: each style is offered only to the people it is for. Then change its length, volume, parting and colour, or draw new locks in one area. Men can have a beard.</li>
-        <li><b>Play the swing</b> to see the hair move, then <b>export</b>: the figure with its hair, the hair alone, or a light crowd version for a game.</li>
+        <li><b>Play the swing</b> to see the hair move, then <b>export</b>: the figure with its hair, the hair alone, or a light crowd version for a game. <b>Send to</b> at the top opens the next tool with this figure in it, and everything that came with it goes along.</li>
       </ol>
       <button id="guideOk" class="primary">Got it</button>
     </div>
@@ -83,6 +85,7 @@
     <section class="card" id="figureCard">
       <h2>Figure</h2>
       <div id="verdict" class="sub">Open a figure to begin.</div>
+      <div id="carries" class="sub" hidden style="margin-top:6px" title="What the open zip holds from the other tools. It goes along when you send this on"></div>
       <div id="wornBox" hidden style="margin-top:8px">
         <div class="sub">Already on the head. Ticked pieces are taken off, here and in the export; nothing else in the file changes.</div>
         <div id="wornList"></div>
@@ -149,6 +152,8 @@
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="glb_core.js"></script>
+<script src="vendor/fflate.min.js"></script>
+<script src="pipeline_core.js"></script>
 <script src="head/landmarks.js"></script>
 <script src="skeleton_names.js"></script>
 <script src="pin_notes.js"></script>

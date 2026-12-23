@@ -1,5 +1,5 @@
-# sha256  file  home repo (tools/sync_shared.py writes this)
-06059a822bb7a3cbe36918a2b54d6f01af2202e38590d9692265afcf50349197  style.css  MeshTailor
+# sha256  file  home repo: this tool's lines of MeshTailor's test/suite_pins.txt (tools/sync_shared.py writes this)
+e533862c5d347d9cfa1f215bd74739b78d23be46f4545ee0dbae1931fd6e2bbc  style.css  MeshTailor
 75ddb364f221ee17a852b47d7c155145828985d765ff89ea47ecb2004362d727  pin_notes.js  MeshTailor
 d12bd536e27e39a773d7dc7adb1a1167d24002293e97ac81c995fb00cf8d4d5a  coi-serviceworker.js  MeshTailor
 cb4b7e2828fa353de975506115f6de4bfcea254144161618b764f802af48a5ed  skeleton_rules.json  MeshTailor
@@ -8,7 +8,11 @@ b57f4107c57a056a5bf6ea618156d99235bc02af67622d3f55e13dccdd17e5bf  SKELETON.md  M
 5c15967ba830918a9caea6338712c994c354bccd4edc4569bde411c3ec06a3e6  vendor/GLTFLoader.js  MeshTailor
 ec5dee0d02b313bca41f805650e9aff7dcfc8f3a6c20cf9937a12f6871c92547  labels.js  MeshTailor
 43db48b35e4e8a8b916545936c511027165e6704dac7555ec690ad97465f8686  spring_core.js  MeshTailor
-5386c001ee3f8a5e12555e1025b16693c0ae2302688a428fe30c26f0662b05ce  suite.js  MeshTailor
-617076c193a91cee2fc54cdc086f0d44775dbeef27daa102bf08678e0f9b5e41  suite.css  MeshTailor
+674c0c260f84f04a50017a7d08f0385676919849f3f64458eeaa7208d585ad1b  suite.js  MeshTailor
+2a431145c2179af656c30c2bfe4b5ad959c94ef9289a119dd437da54856435d3  suite.css  MeshTailor
 8595ce4b585662d6cf494721de002a3a5249eba4395d497b8269401f304b66b6  test/bar_page_checks.js  MeshTailor
 7c576d3a37d21c2d14ea076a6f90c438eb1d3f1cc3f62c4fcbb43bbaada88fe6  handoff_core.js  MeshTailor
+a3bf20e0ed9e89094363f8ce92d677a30cce80e819cc5417be3cb6f4decca385  pipeline_core.js  MeshPoses
+dca2414eb9a273fafc786c8225dd5e6d3bee79822507f3c5ec3c7667f502a043  glb_core.js  MeshGrip
+798b397d482f2ff743452362e880f1be4b683c43d7b2db3e8751f7412e7d5f4b  vendor/fflate.min.js  MeshTailor
+9ca66148253206b0630d0588c11cceda6b5087e8341651c37ddc62ccf2f1667c  tools/sync_shared.py  MeshTailor
