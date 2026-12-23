@@ -26,6 +26,8 @@ our game, dressed in MeshTailor. A **Mixamo character** works too, saved as a .g
 - Finds **MakeHuman's head** (a body of 13,380 points: a MakeHuman or MPFB body, or MeshTailor's **New body**) on the
   **game skeleton**, and checks the scalp follows the head bone. The hair is tied to named points of that body: the
   brow, crown, nape, chin, front hairline and ears, and the scalp for each hairline step.
+  A body MeshTailor saved has a few hundred points more after those (finer skin at the thumbs) and its covered skin in a
+  mesh of its own; the head is read from the first 13,380 points of the mesh that draws the scalp.
 - Takes **Mixamo characters** of any shape (bones named by Mixamo, with or without `mixamorig`). It finds the head's
   skin among the character's pieces, lays a pattern head over it (the mean of eight grown heads) and shrinks that onto
   the real surface; the hair grows on the pattern and is kept clear of the real skin. Hair and hats the character
@@ -112,7 +114,7 @@ Every feature has automatic checks, and each check is proven by breaking its fea
 
 | Checks | Run | Result |
 |---|---|---|
-| The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 23 pass; 3 breaks each fail |
+| The head, its frame and units, the hairline steps, and every refusal | `node test/head_checks.js` | 27 pass; 5 breaks each fail |
 | The page: the card, the lit scalp, the head's points, the hair styles and who they are for, the beard row (men only), refusals, view controls, pin notes, the two ways of making hair, kept in the browser, a phone, the export buttons, the Swing card | `node test/page_checks.js` (Playwright) | 50 pass; 32 breaks each fail |
 | Falling hair, every style and beard: the scalp covered from every side, nothing through an ear, nothing in the body, no lock held out sideways or lifting against gravity, eyes and lips clear, braids on top of the loose hair with their tips hanging, no kinks, both sides alike in weight, budgets, the crowd version, the same twice, and the look the owner approved by its fingerprint | `node test/flow_checks.js` | 22 pass; 15 breaks each fail |
 | Falling hair, your own style: length true to its centimetres, volume, colour, parting, new locks in one area with the rest kept, a long crop still off the eyes | `node test/flow_own_checks.js` | 14 pass; 12 breaks each fail |

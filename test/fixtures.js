@@ -83,6 +83,34 @@ function withHairSlots(file) {
     }
   });
 }
+// a figure as MeshTailor saves one now (its PR 39 and its sleeve plan, stage 3): the skin round each thumb's base made finer
+// (each triangle there cut in three at its middle, the new points after the old ones with the mean of their corners'
+// weights), and the skin hidden under the clothes in a mesh of its own on the same points, "<body>_under_clothes".
+// hiddenFirst: that mesh comes before the body in the file. bigCloth: the tunic too is given more points than the body
+function asSavedNow(file, o = {}) {
+  return edit(file, (json, { g, add }) => {
+    const b = bodyOf(g), prim = json.meshes[b.mesh].primitives[b.primitive], sk = json.skins[b.skin].joints.map(j => json.nodes[j].name);
+    const grow = (m, pr, pick) => { // the triangles picked, each cut in three
+      const T = m.T, NT = [], from = []; let n = m.n; for (let t = 0; t < T.length; t += 3) { const v = [T[t], T[t + 1], T[t + 2]]; if (!pick(v, t)) { NT.push(...v); continue; } from.push(v); NT.push(v[0], v[1], n, v[1], v[2], n, v[2], v[0], n); n++; }
+      for (const k in pr.attributes) { const R = g.raw(pr.attributes[k]), w = R.length / m.n, out = new R.constructor(n * w); out.set(R);
+        const whole = /^JOINTS/.test(k); from.forEach((v, i) => { for (let c = 0; c < w; c++) out[(m.n + i) * w + c] = whole ? R[v[0] * w + c] : (R[v[0] * w + c] + R[v[1] * w + c] + R[v[2] * w + c]) / 3; });
+        if (/^WEIGHTS/.test(k)) from.forEach((v, i) => { for (let c = 0; c < w; c++) out[(m.n + i) * w + c] = R[v[0] * w + c]; }); // (its first corner's bones and weights)
+        replaceAccessor(json, add, pr, k, out); json.accessors[pr.attributes[k]].count = n; }
+      return { T: NT, n, added: from.length };
+    };
+    const lead = v => { let w = -1, j = 0; for (let c = 0; c < b.k; c++) if (b.W[v * b.k + c] > w) { w = b.W[v * b.k + c]; j = b.J[v * b.k + c]; } return sk[j]; }, hand = v => /^(hand|thumb_01)_[lr]$/.test(lead(v));
+    const f = grow(b, prim, v => v.every(hand)), under = v => /^(spine|pelvis)/.test(lead(v)), hid = [], vis = [];
+    for (let t = 0; t < f.T.length; t += 3) { const v = f.T.slice(t, t + 3); (v.every(i => i < b.n && under(i)) ? hid : vis).push(...v); }
+    const tris = a => { const at = Uint32Array.from(a), off = add(new Uint8Array(at.buffer)); json.bufferViews.push({ buffer: 0, byteOffset: off, byteLength: at.byteLength }); json.accessors.push({ bufferView: json.bufferViews.length - 1, componentType: 5125, count: at.length, type: "SCALAR" }); return json.accessors.length - 1; };
+    prim.indices = tris(vis);
+    const node = json.nodes.findIndex(n => n.mesh === b.mesh && n.skin !== undefined), name = (json.nodes[node].name || "body") + "_under_clothes";
+    json.meshes.push({ name, primitives: [Object.assign({}, prim, { attributes: Object.assign({}, prim.attributes), indices: tris(hid) })] });
+    json.nodes.push({ name, mesh: json.meshes.length - 1, skin: json.nodes[node].skin }); const nu = json.nodes.length - 1, sc = json.scenes[json.scene || 0];
+    if (o.hiddenFirst) { json.nodes[nu].mesh = b.mesh; json.nodes[node].mesh = json.meshes.length - 1; [json.nodes[nu].name, json.nodes[node].name] = [json.nodes[node].name, json.nodes[nu].name]; }
+    sc.nodes = sc.nodes.concat([nu]);
+    if (o.bigCloth) { const c = G.skinnedMeshes(g).find(m => /tunic/i.test(m.name)), cp = json.meshes[c.mesh].primitives[c.primitive], q = grow(c, cp, (v, t) => t < 9000); cp.indices = tris(q.T); }
+  });
+}
 // the offline hair maker's own test head H01 (13,380 points, x front, y left, z up, metres), float32
 function offlineHead() { const b = fs.readFileSync(H01); return new Float32Array(b.buffer, b.byteOffset, b.byteLength / 4); }
-module.exports = { bodyOf, BOY, TOBB, DATA, read, write, edit, broken, jointNode, offlineHead, withHairSlots };
+module.exports = { bodyOf, BOY, TOBB, DATA, read, write, edit, broken, jointNode, offlineHead, withHairSlots, asSavedNow };

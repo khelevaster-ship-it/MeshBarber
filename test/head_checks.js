@@ -7,6 +7,8 @@ const rules = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "skeleton_ru
 const BREAKS = {
   nofamily: "other skeleton families not named", frontz: "the front taken as the file's +z, not read from the head",
   anybody: "any mesh taken as the body, MakeHuman's points unchecked",
+  finerbody: "a body with more points than MakeHuman's turned away (what MeshTailor saves since it makes the thumbs finer)",
+  hiddenbody: "the first mesh on the body's points taken as the body, though it is the skin hidden under the clothes",
 };
 module.exports = { BREAKS };
 if (require.main !== module) return;
@@ -34,6 +36,16 @@ check("the child's head is smaller than the man's", tobb.ok && boy.ok && boy.hea
 { // a file in centimetres reads in metres, and says so
   const r = read(F.broken.scaled(F.TOBB)); let d = 0; if (r.ok) for (let i = 0; i < r.head.V.length; i++) d = Math.max(d, Math.abs(r.head.V[i] - tobb.head.V[i]));
   check("a file in centimetres is read in metres and the units noted", r.ok && r.head.units === 0.01 && d < 1e-4 && r.say.some(s => /centimetres/.test(s)), r.ok ? r.say.join(" | ") : r.title);
+}
+{ // a figure as MeshTailor saves one now: a finer thumb base (points after the old ones), the skin under the clothes in its
+  // own mesh, a tunic with more points than the body, the skeleton of record's extra bones. The head must read the same
+  const near = r => { let d = 0; for (let i = 0; i < 13380 * 3; i++) d = Math.max(d, Math.abs(r.head.V[i] - tobb.head.V[i])); return d; };
+  for (const [what, o] of [["", {}], [", the hidden skin first in the file", { hiddenFirst: true }], [", in clothes with more points than the body", { bigCloth: true }]]) {
+    const r = read(F.asSavedNow(F.TOBB, o)), d = r.ok ? near(r) : 1, big = r.g && Math.max(...r.meshes ? r.meshes.map(m => m.n) : [0]);
+    check("a figure as MeshTailor saves one now" + what + ": the same head, and as much scalp to put hair on", r.ok && r.body.n > 13380 && r.head.V.length === 13380 * 3 && d < 1e-9 && r.head.F.every(i => i < 13380) && !/under_clothes/.test(r.body.name) && H.STEPS.every(s => Math.abs(r.head.steps[s].area - tobb.head.steps[s].area) < 1e-9) && (!o.bigCloth || big > r.body.n),
+      r.ok ? r.body.name + ", " + r.body.n + " points; largest mesh " + big + "; full scalp " + (r.head.steps.full.area * 1e4).toFixed(0) + " cm2" : r.title + ": " + r.repair);
+  }
+  const s = read(F.withHairSlots(F.TOBB)); check("a skeleton with more bones after the game skeleton's 121 is still named the game skeleton, with its count", s.ok && s.all && s.say[0].startsWith("The game skeleton (139 bones)"), s.ok ? s.say[0] : s.title);
 }
 // refusals, each with its repair
 let r = read(F.broken.mixamo(F.BOY));

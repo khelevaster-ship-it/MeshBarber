@@ -10,6 +10,8 @@ head. It is built in stages; the plan is in `docs/plan.md`.
   (`glb_core.js`), because three.js r128 keeps only four weights and rescales them.
 - The hair's frame is x front, y left, z up, metres (`head_core.js`): up is the file's up, the front is read from the
   head. Gravity is the figure's down; never a fixed world axis.
+- MakeHuman's points are the first 13,380 of the body's mesh; a figure from MeshTailor has more after them (finer thumbs)
+  and a second mesh on the same points (the skin under the clothes). Never ask for a mesh of exactly 13,380.
 - Two kinds of body: MakeHuman's points on the game skeleton (the hair grows on the head itself), and any shape on
   Mixamo's bones (`head/any_head.js`: it grows on a pattern head laid over the real one). A bone is asked for by the
   game's name and written by the file's own (`skel.roles`). The hair's origin is the head's middle line, not the file's.
